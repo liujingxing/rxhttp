@@ -25,6 +25,10 @@ java {
     targetCompatibility = JavaVersion.toVersion(jdkVersion)
 }
 
-kotlin.compilerOptions {
-    jvmTarget = JvmTarget.fromTarget(java.targetCompatibility.toString())
+
+kotlin {
+    sourceSets.named("main") {
+        kotlin.srcDir("src/commonMain/kotlin")
+    }
+    compilerOptions.jvmTarget = JvmTarget.JVM_1_8
 }

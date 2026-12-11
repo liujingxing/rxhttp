@@ -40,6 +40,14 @@ java {
 }
 
 kotlin {
+    sourceSets.named("main") {
+        kotlin.srcDir("src/commonMain/kotlin")
+        kotlin.srcDir("src/androidMain/kotlin")
+        kotlin.srcDir("src/jvmAndAndroidMain/kotlin")
+    }
+    sourceSets.named("test") {
+        kotlin.srcDir("src/jvmTest/kotlin")
+    }
     compilerOptions {
         jvmTarget = JvmTarget.JVM_1_8
     }
