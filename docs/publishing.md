@@ -1,6 +1,6 @@
 # RxHttp 首次发布到 Maven Central
 
-RxHttp 4.x 的发布坐标是 `io.github.liujingxing:rxhttp:<版本>`。一个 tag 对应一个 Maven 版本，包含 KMP 根元数据、Android、JVM、iOS arm64 真机和 Apple Silicon 模拟器，以及注解、编译器和可选转换器。发布工作流会在 GitHub 的 macOS 构建机上完成编译、签名、消费验证和上传。 [工作流配置](../.github/workflows/publish.yml)
+RxHttp 4.x 的发布坐标是 `io.github.liujingxing:rxhttp:<版本>`。发布包含 KMP 根元数据、Android、JVM、iOS arm64 真机和 Apple Silicon 模拟器，以及注解、编译器和可选转换器。推送版本 tag 后，GitHub Actions 在 macOS 构建机上完成编译、签名、消费验证和上传。 [工作流配置](../.github/workflows/publish.yml)
 
 第一次发布先完成第 1～3 步。以后发布新版本从第 4 步开始，Token 和签名密钥过期时更新对应的 Secrets。4.x 在 `ktor/develop` 上维护，`master` 用于维护 3.x。
 
@@ -20,12 +20,16 @@ gpg --quick-generate-key 'RxHttp Release Signing <release@example.com>' rsa3072 
 gpg --list-secret-keys --fingerprint
 ```
 
-找到 `RxHttp Release Signing` 下方的完整指纹，复制到下面的变量中。上传的是公钥，Central 用它验证发布包签名。第二条命令可确认密钥服务器可以返回该公钥。 [Central 的签名和密钥服务器要求](https://central.sonatype.org/publish/requirements/gpg/#distributing-your-public-key)
+找到签名密钥的完整指纹，复制到下面的变量中。通过 HTTPS 接口上传公钥，Central 用它验证发布包签名。上传后用指纹末尾 16 位查询服务器，并核对返回的完整指纹。 [Central 的签名和密钥服务器要求](https://central.sonatype.org/publish/requirements/gpg/#distributing-your-public-key)
 
 ```sh
 fingerprint='替换为上一步显示的完整指纹'
-gpg --keyserver keyserver.ubuntu.com --send-keys "$fingerprint"
-gpg --keyserver keyserver.ubuntu.com --recv-keys "$fingerprint"
+gpg --armor --export "$fingerprint" |
+  curl -fsS --data-urlencode 'keytext@-' https://keyserver.ubuntu.com/pks/add
+
+key_id=$(printf '%s' "$fingerprint" | tail -c 16)
+curl -fsS "https://keyserver.ubuntu.com/pks/lookup?op=index&options=mr&search=0x${key_id}" |
+  grep -Fi "pub:${fingerprint}:"
 ```
 
 ## 3. 在 GitHub 配置四个 Secrets
@@ -51,55 +55,44 @@ gpg --armor --export-secret-keys "$fingerprint" | pbcopy
 gpg --armor --export-secret-keys "$fingerprint" | gh secret set SIGNING_KEY --repo liujingxing/rxhttp
 ```
 
-## 4. 提交发布配置并创建 tag
+## 4. 从 `ktor/develop` 推送版本 tag
 
-先用 `git status --short` 查看本地变更，将准备发布的源码、Gradle 发布配置和 `.github/workflows/publish.yml` 一起提交。如果本地所有已跟踪的修改都属于这次发布，首次可按以下命令提交。先看暂存的文件清单，确认内容后再执行 `git commit`。
+切换到 `ktor/develop`，确认待发布源码和工作流都已经提交，然后把分支推到 GitHub。工作流会核对版本 tag 所指提交是否在远端 `ktor/develop` 的历史中。 [GitHub tag 推送事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#push)
 
 ```sh
+git switch ktor/develop
 git status --short
-git add -u
-git add -- .github/workflows/publish.yml docs/publishing.md
-git diff --cached --stat
-git diff --cached --check
-```
-
-确认暂存内容后提交。
-
-```sh
-git commit -m 'Configure Maven Central publishing'
-```
-
-GitHub Release 使用 tag 所指向的提交及其工作流。下面以 4.x 分支 `ktor/develop`、第一版 `4.0.0` 为例，先确认当前分支和提交，再推送该分支。 [GitHub Release 触发事件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release)
-
-```sh
-git branch --show-current
 git log -1 --oneline
-git push -u origin ktor/develop
+git push origin ktor/develop
 ```
 
-确认 GitHub 上的 4.x 分支包含此次发布提交后，从这个提交创建并推送 tag。
+从已确认的提交打 tag。推送 tag 会自动开始发布，`v4.0.0` 对应 Maven 版本 `4.0.0`，`v4.0.0-rc.1` 对应 `4.0.0-rc.1`。同一个 Maven 版本只发布一次。 [Central 的版本不可变规则](https://central.sonatype.org/publish/requirements/immutability/)
 
 ```sh
 git tag -a v4.0.0 -m 'Release RxHttp 4.0.0'
-git push origin v4.0.0
+git push origin refs/tags/v4.0.0
 ```
 
-工作流从输入的 tag 取版本，`v4.0.0` 发布为 `4.0.0`，`v4.0.0-rc.1` 发布为 `4.0.0-rc.1`。同一个 Maven 版本只发布一次。 [Central 的版本不可变规则](https://central.sonatype.org/publish/requirements/immutability/)
+### 触发已推送的版本 tag
 
-## 5. 运行工作流并确认部署结果
+GitHub 从触发事件所指向的提交读取工作流。以早于这个工作流的 `v1.0.0-beta1` 为例，在最新的 `origin/ktor/develop` 上创建并推送 `publish/v1.0.0-beta1`。这个 tag 负责启动新工作流，工作流检出原 `v1.0.0-beta1` 的源码，发布 Maven 版本 `1.0.0-beta1`。 [GitHub 工作流触发规则](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflows#workflow-triggers)
 
-1. 在 GitHub 打开 **Releases → Draft a new release**，在 **Choose a tag** 选第 4 步已推送的 tag，例如 `v4.0.0`。这个 tag 应指向 4.x 的发布提交。
-2. 填写标题和发布说明，再点 **Publish release**。这一步会触发 **Publish to Maven Central**。要发布预览版本时，可在创建 GitHub Release 时标为 pre-release。 [GitHub Release 管理](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) · [发布工作流](../.github/workflows/publish.yml)
-3. **Build and sign all publications** 会在 macOS 上生成签名包。**Test the staged Maven artifacts** 会用独立消费工程验证仓库中的平台产物。
-4. **Publish the bundle** 会上传同一份签名包。Central Portal 自动校验并发布。Actions 的 **Summary** 写入 Deployment ID，日志会显示部署状态。等到 `PUBLISHED` 再进入下一步。 [Central Portal 部署列表](https://central.sonatype.com/publishing/deployments) · [部署状态说明](https://central.sonatype.org/publish/publish-portal-api/#verify-status-of-the-deployment)
+```sh
+git fetch origin ktor/develop
+git tag publish/v1.0.0-beta1 origin/ktor/develop
+git push origin refs/tags/publish/v1.0.0-beta1
+```
 
-当发布工作流也存在于 GitHub 默认分支时，可以通过 **Actions → Publish to Maven Central → Run workflow** 输入已有的 4.x tag 手动启动。每个版本选择一种触发方式。 [GitHub 手动运行工作流](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+## 5. 查看运行记录并确认部署结果
+
+1. 推送 tag 后，在仓库的 **Actions** 页面查看 **Publish to Maven Central**。如果当前地址是 `/actions/new`，回到 `/actions` 查看运行记录。 [RxHttp Actions](https://github.com/liujingxing/rxhttp/actions)
+2. **Build and sign all publications** 会在 macOS 上生成签名包。**Test the staged Maven artifacts** 会用独立消费工程验证仓库中的平台产物。
+3. **Publish the bundle** 会上传同一份签名包。Central Portal 自动校验并发布。Actions 的 **Summary** 写入 Deployment ID，日志会显示部署状态。等到 `PUBLISHED` 再进入下一步。 [Central Portal 部署列表](https://central.sonatype.com/publishing/deployments) · [部署状态说明](https://central.sonatype.org/publish/publish-portal-api/#verify-status-of-the-deployment)
 
 | 遇到的问题 | 从哪里查起 |
 | --- | --- |
-| 发布 GitHub Release 后没有工作流 | 检查 Release 是否已发布，以及 tag 是否指向包含发布工作流的 4.x 提交。 |
-| Actions 找不到 **Run workflow** | 检查默认分支上的工作流文件和你的仓库写入权限。 |
-| 工作流找不到 tag | 确认第 4 步已推送完整 tag，且输入包含正确的 `v` 前缀。 |
+| 推送 tag 后没有工作流 | 检查此次推送是否新建了远端 tag，以及 tag 指向的提交是否包含支持 tag 推送的工作流。 |
+| 工作流拒绝发布提交 | 确认 `ktor/develop` 已推送，并包含 tag 指向的提交。使用 `publish/` 时，原版本 tag 也需要指向该分支历史中的提交。 |
 | 签名步骤失败 | 检查 `SIGNING_KEY` 是否包含完整头尾及换行，并确认 `SIGNING_PASSWORD` 对应同一把密钥。 |
 | Central 上传返回 `401` 或 `403` | 检查 Token 是否过期、两个 Secret 是否来自同一枚 Token，以及 Portal 账号的命名空间是否已验证。 |
 | Central 显示 `FAILED` | 查看 Deployment 的校验错误。公钥查不到时，用签名指纹检查密钥服务器。版本已存在时，发布修复需要新版本。 |

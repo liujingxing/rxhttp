@@ -1,41 +1,68 @@
 name: Publish to Maven Central
 
 on:
-  release:
-    types: [published]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Git tag to publish (for example, v4.0.0)
-        required: true
-        type: string
+  push:
+    tags:
+      - 'v[0-9]*'
+      - '[0-9]*'
+      - 'publish/v[0-9]*'
+      - 'publish/[0-9]*'
 
 permissions:
   contents: read
 
-concurrency:
-  group: maven-central-${{ inputs.tag || github.event.release.tag_name }}
-  cancel-in-progress: false
-
 jobs:
-  publish:
-    runs-on: macos-26
+  release:
+    if: github.event.created
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.resolve.outputs.commit }}
+      version: ${{ steps.resolve.outputs.version }}
     steps:
-      - name: Read release version
-        id: release
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve the release commit and version
+        id: resolve
         shell: bash
-        env:
-          RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
         run: |
-          if [[ ! "$RELEASE_TAG" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9]+([.-][A-Za-z0-9]+)*)?$ ]]; then
+          tag=${GITHUB_REF_NAME#publish/}
+          if [[ ! "$tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9]+([.-][A-Za-z0-9]+)*)?$ ]]; then
             echo "Use a version tag such as v4.0.0 or v4.0.0-rc.1." >&2
             exit 1
           fi
-          printf 'tag=%s\nversion=%s\n' "$RELEASE_TAG" "${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
 
+          source_ref=$GITHUB_SHA
+          if [[ "$GITHUB_REF_NAME" == publish/* ]]; then
+            source_ref="refs/tags/$tag"
+          fi
+          if ! source_commit=$(git rev-parse --verify "${source_ref}^{commit}"); then
+            echo "The source tag '$tag' must point to an existing commit." >&2
+            exit 1
+          fi
+
+          release_branch=refs/remotes/origin/ktor/develop
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "$release_branch" ||
+             ! git merge-base --is-ancestor "$source_commit" "$release_branch"; then
+            echo "The tag and its release source must point to commits in ktor/develop." >&2
+            exit 1
+          fi
+          printf 'commit=%s\nversion=%s\n' "$source_commit" "${tag#v}" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: release
+    runs-on: macos-26
+    concurrency:
+      group: maven-central-${{ needs.release.outputs.version }}
+      cancel-in-progress: false
+    env:
+      RELEASE_VERSION: ${{ needs.release.outputs.version }}
+    steps:
       - uses: actions/checkout@v7
         with:
-          ref: refs/tags/${{ steps.release.outputs.tag }}
+          ref: ${{ needs.release.outputs.commit }}
           persist-credentials: false
 
       - uses: actions/setup-java@v6
@@ -52,15 +79,12 @@ jobs:
       - name: Build and sign all publications
         shell: bash
         env:
-          RELEASE_VERSION: ${{ steps.release.outputs.version }}
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
         run: ./gradlew --no-configuration-cache centralBundle -PcentralRelease "-Pversion=$RELEASE_VERSION"
 
       - name: Test the staged Maven artifacts
         shell: bash
-        env:
-          RELEASE_VERSION: ${{ steps.release.outputs.version }}
         run: |
           staging="$PWD/build/central-staging"
           ./gradlew -p integration-tests "-PrxhttpRepository=$staging" "-PrxhttpVersion=$RELEASE_VERSION" \
@@ -70,14 +94,13 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: rxhttp-${{ steps.release.outputs.version }}-central
-          path: build/distributions/rxhttp-${{ steps.release.outputs.version }}-central.zip
+          name: rxhttp-${{ env.RELEASE_VERSION }}-central
+          path: build/distributions/rxhttp-${{ env.RELEASE_VERSION }}-central.zip
           if-no-files-found: error
 
       - name: Publish the bundle
         shell: bash
         env:
-          RELEASE_VERSION: ${{ steps.release.outputs.version }}
           CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
           CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
         run: |
