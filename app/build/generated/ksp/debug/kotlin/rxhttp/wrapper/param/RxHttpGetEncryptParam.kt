@@ -3,11 +3,11 @@ package rxhttp.wrapper.`param`
 import android.graphics.Point
 import com.example.httpsender.`param`.GetEncryptParam
 import java.io.IOException
-import java.lang.IllegalArgumentException
 import kotlin.Array
 import kotlin.CharSequence
-import kotlin.collections.MutableList
-import kotlin.collections.MutableMap
+import kotlin.IllegalArgumentException
+import kotlin.collections.List
+import kotlin.collections.Map
 import kotlin.jvm.Throws
 
 /**
@@ -22,9 +22,9 @@ public class RxHttpGetEncryptParam : RxHttpNoBodyParam {
     IOException::class,
     IllegalArgumentException::class,
   )
-  public final fun <T : Point, R : CharSequence> test(
-    a: MutableList<R>,
-    map: MutableMap<T, R>,
+  public fun <T : Point, R : CharSequence> test(
+    a: List<R>,
+    map: Map<T, R>,
     vararg b: Array<T>,
   ): RxHttpGetEncryptParam = apply {
     (param as GetEncryptParam).test(a, map, *b) 

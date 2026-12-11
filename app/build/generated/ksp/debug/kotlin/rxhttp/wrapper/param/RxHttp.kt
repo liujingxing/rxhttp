@@ -1,8 +1,8 @@
 package rxhttp.wrapper.`param`
 
-import com.example.httpsender.RxHttpManager.fastJsonConverter
-import com.example.httpsender.RxHttpManager.simpleClient
-import com.example.httpsender.RxHttpManager.xmlConverter
+import com.example.httpsender.RxHttpManager.Companion.fastJsonConverter
+import com.example.httpsender.RxHttpManager.Companion.simpleClient
+import com.example.httpsender.RxHttpManager.Companion.xmlConverter
 import com.example.httpsender.`param`.GetEncryptParam
 import com.example.httpsender.`param`.PostEncryptFormParam
 import com.example.httpsender.`param`.PostEncryptJsonParam
@@ -519,7 +519,10 @@ public open class RxHttp<P : Param<P>, R : RxHttp<P, R>> protected constructor(
         public fun postEncryptJson(url: String, vararg formatArgs: Any?): RxHttpPostEncryptJsonParam = RxHttpPostEncryptJsonParam(PostEncryptJsonParam(format(url, *formatArgs)))
 
         @JvmStatic
-        public fun postEncryptForm(url: String, vararg formatArgs: Any?): RxHttpPostEncryptFormParam = RxHttpPostEncryptFormParam(PostEncryptFormParam(format(url, *formatArgs)))
+        public fun postEncryptJson1(url: String, vararg formatArgs: Any?): RxHttpPostEncryptJsonParam1 = RxHttpPostEncryptJsonParam1(PostEncryptJsonParam1(format(url, *formatArgs)))
+
+        @JvmStatic
+        public fun getEncrypt(url: String, vararg formatArgs: Any?): RxHttpGetEncryptParam = RxHttpGetEncryptParam(GetEncryptParam(format(url, *formatArgs)))
 
         @JvmStatic
         public fun postEncryptForm(
@@ -529,10 +532,7 @@ public open class RxHttp<P : Param<P>, R : RxHttp<P, R>> protected constructor(
         ): RxHttpPostEncryptFormParam = RxHttpPostEncryptFormParam(PostEncryptFormParam(format(url, *formatArgs), method))
 
         @JvmStatic
-        public fun getEncrypt(url: String, vararg formatArgs: Any?): RxHttpGetEncryptParam = RxHttpGetEncryptParam(GetEncryptParam(format(url, *formatArgs)))
-
-        @JvmStatic
-        public fun postEncryptJson1(url: String, vararg formatArgs: Any?): RxHttpPostEncryptJsonParam1 = RxHttpPostEncryptJsonParam1(PostEncryptJsonParam1(format(url, *formatArgs)))
+        public fun postEncryptForm(url: String, vararg formatArgs: Any?): RxHttpPostEncryptFormParam = RxHttpPostEncryptFormParam(PostEncryptFormParam(format(url, *formatArgs)))
 
         /**
          * Returns a formatted string using the specified format string and arguments.

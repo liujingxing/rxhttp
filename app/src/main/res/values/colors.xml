@@ -3,4 +3,7 @@
     <color name="colorPrimary">#008577</color>
     <color name="colorPrimaryDark">#00574B</color>
     <color name="colorAccent">#D81B60</color>
+    <color name="log_background">#CCCCCC</color>
+    <color name="task_background">#EEEEEE</color>
+    <color name="inactive_tab">#C8E6C9</color>
 </resources>

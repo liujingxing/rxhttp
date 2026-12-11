@@ -10,11 +10,11 @@ RxHttp 是基于 OkHttp 的 HTTP 客户端库。运行时和编译期生成的�
 | `rxhttp-annotation` | Java 注解定义，供运行时和编译器共用。 |
 | `rxhttp-compiler` | 代码生成。入口为 `KspProcessor.kt` 和 `KaptProcessor.kt`，共享逻辑在 `common/`。 |
 | `rxhttp-converter` | 按序列化框架拆分的转换器子模块，如 `converter-moshi`。 |
-| `app` | Android 示例和集成验证，默认通过 KSP 使用本地编译器模块。 |
+| `app` | Kotlin 和 Jetpack Compose 示例，通过 KSP 使用本地编译器模块。 |
 
 ## 本地环境
 
-- 使用 JDK 17 和仓库自带的 Gradle Wrapper。构建示例需要 Android SDK Platform 37，可在本地 `local.properties` 中设置 `sdk.dir`。
+- 使用 JDK 17 和仓库自带的 Gradle Wrapper。构建示例需要 Android SDK Platform 37.1，可在本地 `local.properties` 中设置 `sdk.dir`。
 - 模块清单和仓库配置见 `settings.gradle.kts`，依赖版本集中在 `gradle/libs.versions.toml`。核心库与编译器的 JVM 字节码目标为 1.8。
 
 ## 六项强制开发规则
@@ -88,4 +88,4 @@ class Example {}
 
 网络行为测试可参考 `AsyncTest.kt`，使用 MockWebServer 构造响应。编译器测试见 `app/src/test/java/com/rxhttp/compiler/KspProcessorTest.kt`。用例验证 KSP 生成入口及泛型推导，验证生成代码能正常编译时还需构建示例。
 
-示例默认构建只验证 RxHttp 的 KSP 路径。若修改涉及 KAPT，可在 `app/build.gradle.kts` 中临时将 `ksp(projects.rxhttpCompiler)` 切换为 `kapt(projects.rxhttpCompiler)`，重新构建示例，验证后恢复本次临时改动。
+示例使用 KSP 构建。运行 `./gradlew :rxhttp-compiler:test` 可单独验证 KAPT 处理器的生成结果。

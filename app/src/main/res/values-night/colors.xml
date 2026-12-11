@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+- Author: liujingxing
+- Date: 2026-12-14 17:20:12 (UTC+08:00)
+- AI Tool: OpenAI Codex
+- AI Model: `GPT-6.3 Astra`
+-->
+<resources>
+    <color name="colorPrimary">#00483F</color>
+    <color name="colorPrimaryDark">#00382F</color>
+    <color name="colorAccent">#FF94B8</color>
+    <color name="log_background">#263632</color>
+    <color name="task_background">#1B2523</color>
+    <color name="inactive_tab">#B2D5CD</color>
+</resources>

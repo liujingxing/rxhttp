@@ -10,8 +10,12 @@ dependencies {
 
     // 仅测试使用 Kotlin，避免将标准库加入发布依赖。
     compileOnly(kotlin("stdlib"))
-    testImplementation(kotlin("stdlib"))
     testImplementation(libs.junit)
+}
+
+// 测试运行时复用标准库，保持发布依赖不变。
+configurations.testImplementation {
+    extendsFrom(configurations.compileOnly.get())
 }
 
 val jdkVersion = providers.gradleProperty("jdk_version").get()

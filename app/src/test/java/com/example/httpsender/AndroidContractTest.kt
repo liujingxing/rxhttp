@@ -1,22 +1,32 @@
 package com.example.httpsender
 
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Build
-import android.widget.TextView
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.ComposeView
+import androidx.core.graphics.ColorUtils
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
-import androidx.viewpager.widget.ViewPager
-import com.example.httpsender.adapter.FragmentPageAdapter
 import com.example.httpsender.entity.DownloadTask
-import com.example.httpsender.fragment.*
+import com.example.httpsender.entity.Url
+import com.example.httpsender.requests.AwaitRequests
+import com.example.httpsender.requests.FlowRequests
+import com.example.httpsender.requests.RequestAction
+import com.example.httpsender.requests.RxJavaRequests
+import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import com.example.httpsender.kt.delete
 import com.example.httpsender.kt.dimDelete
 import com.example.httpsender.kt.dimQuery
 import com.example.httpsender.kt.startActivity
 import com.example.httpsender.parser.Android10DownloadFactory
 import com.example.httpsender.utils.Preferences
-import com.example.httpsender.view.ScaleTransitionPagerTitleView
 import com.example.httpsender.vm.*
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -31,6 +41,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.Robolectric
+import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowToast
 import rxhttp.Platform
 import rxhttp.RxHttpPlugins
@@ -65,26 +77,13 @@ class AndroidContractTest {
         assertNotNull(RxHttpPlugins.getOkHttpClient().sslSocketFactory)
     }
 
-    // 页面创建后核对四个分页及其视图，切页时检查标题的缩放边界。
+    // 宿主应挂载 Compose 内容，并在同一生命周期内复用 ViewModel。
     @Test
     fun pageBindings() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                val pager = activity.findViewById<ViewPager>(R.id.view_pager)
-                val pages = pager.adapter as FragmentPageAdapter
-                val types = listOf(RxJavaFragment::class.java, AwaitFragment::class.java,
-                    FlowFragment::class.java, MultiDownloadFragment::class.java)
-                assertEquals(types.size, pages.count)
-                types.forEachIndexed { index, type ->
-                    pager.setCurrentItem(index, false)
-                    assertEquals(type, pages.getItem(index).javaClass)
-                    assertNotNull(pages.getItem(index).view)
-                }
-                val title = ScaleTransitionPagerTitleView(activity)
-                title.onLeave(0, 4, 1f, false)
-                assertEquals(title.minScale, title.scaleX, 0f)
-                title.onEnter(0, 4, 1f, true)
-                assertEquals(1f, title.scaleY, 0f)
+                val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
+                assertTrue(content.getChildAt(0) is ComposeView)
                 val models = ViewModelProvider(activity)
                 assertSame(models[MyViewModel::class.java], models[MyViewModel::class.java])
                 Presenter(activity).test()
@@ -92,21 +91,49 @@ class AndroidContractTest {
         }
     }
 
-    // 复用同一个列表行，确保每个状态都会重置按钮文案。
+    // 日间模式应保持浅色表面和可读的深色正文。
     @Test
-    fun downloadRowStates() {
+    @Config(qualifiers = "notnight")
+    fun lightTheme() = verifyTheme(false)
+
+    // 夜间模式应同时切换 Material 表面和示例专属的资源颜色。
+    @Test
+    @Config(qualifiers = "night")
+    fun darkTheme() = verifyTheme(true)
+
+    // 在实际宿主中读取主题，防止预览与应用采用不同的调色板。
+    private fun verifyTheme(dark: Boolean) {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                val task = DownloadTask("https://example.org/file")
-                val adapter = DownloadMultiAdapter(listOf(task))
-                val holder = adapter.onCreateViewHolder(android.widget.FrameLayout(activity), 0)
-                val labels = listOf("开始", "取消", "暂停", "继续下载", "已完成", "重新下载", "继续下载")
-                labels.forEachIndexed { state, text ->
-                    task.state = state
-                    adapter.onBindViewHolder(holder, 0)
-                    assertEquals(text, holder.itemView.findViewById<TextView>(R.id.bt_pause).text.toString())
+                lateinit var scheme: androidx.compose.material3.ColorScheme
+                val view = ComposeView(activity)
+                view.setContent {
+                    RxHttpTheme { scheme = MaterialTheme.colorScheme }
                 }
+                activity.setContentView(view)
+                val text = scheme.onSurface.toArgb()
+                val tabs = scheme.primaryContainer.toArgb()
+                val log = scheme.surfaceVariant.toArgb()
+                val buttons = scheme.surfaceContainer.toArgb()
+                for (background in listOf(scheme.surface.toArgb(), log, buttons)) {
+                    assertEquals(dark, ColorUtils.calculateLuminance(background) < 0.5)
+                    assertTrue(ColorUtils.calculateContrast(text, background) >= 4.5)
+                }
+                assertTrue(ColorUtils.calculateContrast(scheme.onPrimaryContainer.toArgb(), tabs) >= 4.5)
+                assertTrue(ColorUtils.calculateContrast(activity.getColor(R.color.inactive_tab), tabs) >= 4.5)
+                assertTrue(ColorUtils.calculateContrast(scheme.secondary.toArgb(), scheme.surface.toArgb()) >= 3.0)
             }
+        }
+    }
+
+    // 同一个可观察任务切换状态时，行操作应同步更新。
+    @Test
+    fun downloadRowStates() {
+        val task = DownloadTask("https://example.org/file")
+        val labels = listOf("开始", "取消", "暂停", "继续下载", "已完成", "重新下载", "继续下载")
+        labels.forEachIndexed { state, text ->
+            task.state = state
+            assertEquals(text, task.rowLabels().second)
         }
     }
 
@@ -199,10 +226,15 @@ class AndroidContractTest {
     @Test
     fun pluginsAndCacheMiss() {
         val client = RxHttpPlugins.getOkHttpClient()
-        RxHttpPlugins.init(client).setResultDecoder { it.reversed() }
+        val plugins = RxHttpPlugins.init(client).setResultDecoder { it.reversed() }
             .setCache(app.cacheDir.resolve("cache-test"), 1024 * 1024L)
             .setExcludeCacheKeys("time")
-        assertEquals("abc", RxHttpPlugins.onResultDecoder("cba"))
+        try {
+            assertEquals("abc", RxHttpPlugins.onResultDecoder("cba"))
+        } finally {
+            // Robolectric 会复用运行环境，后续请求必须读取未经反转的 JSON。
+            plugins.setResultDecoder(null)
+        }
         assertEquals(mapOf("id" to "2"), CacheUtil.excludeCacheKey(mapOf("time" to 1, "id" to "2")))
         val request = Param.get("https://example.org/").setAssemblyEnabled(false)
             .setCacheMode(rxhttp.wrapper.cache.CacheMode.ONLY_CACHE).setCacheKey("missing")
@@ -214,7 +246,7 @@ class AndroidContractTest {
         }
     }
 
-    // 检查应用和 Fragment 的启动扩展是否把参数交给目标页。
+    // 检查Activity 启动扩展是否把参数交给目标页。
     @Test
     fun navigationExtras() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -222,9 +254,6 @@ class AndroidContractTest {
                 activity.startActivity(MainActivity::class) { putExtra("source", "activity") }
                 val shadow = shadowOf(activity)
                 assertEquals("activity", shadow.nextStartedActivity.getStringExtra("source"))
-                val fragment = activity.supportFragmentManager.fragments.first()
-                fragment.startActivity(MainActivity::class) { putExtra("source", "fragment") }
-                assertEquals("fragment", shadow.nextStartedActivity.getStringExtra("source"))
                 Tip.show("first")
                 Tip.show("second", true)
                 assertEquals("second", ShadowToast.getTextOfLatestToast())
@@ -232,35 +261,135 @@ class AndroidContractTest {
         }
     }
 
-    // 加载独立工具栏宿主，确认标题同时同步到系统窗口和应用工具栏。
+    // 通过页面使用的动作分发请求，检查日志内容和清空行为。
     @Test
-    fun toolbarTitle() {
-        org.robolectric.Robolectric.buildActivity(TestToolbar::class.java).use { controller ->
-            val activity = controller.get()
-            activity.setTheme(R.style.AppTheme)
-            controller.setup()
-            activity.setContentView(R.layout.main_activity)
-            activity.title = "RxHttp"
-            assertEquals("RxHttp", activity.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).title)
+    fun requestActions() = runBlocking {
+        MockWebServer().use { server ->
+            val original = Url.baseUrl
+            try {
+                Url.baseUrl = server.url("/").toString()
+                server.enqueue(MockResponse().setBody("""{"errorCode":0,"data":{"curPage":7}}"""))
+                val await = AwaitRequests(app)
+                val flow = FlowRequests(app)
+                await.execute(RequestAction.SendGet)
+                server.enqueue(MockResponse().setBody("""{"errorCode":0,"data":{"curPage":8}}"""))
+                flow.execute(RequestAction.SendGet)
+                assertEquals(7, org.json.JSONObject(await.result).getInt("curPage"))
+                assertEquals(8, org.json.JSONObject(flow.result).getInt("curPage"))
+                await.clear()
+                assertEquals("", await.result)
+                assertTrue(flow.result.isNotEmpty())
+            } finally {
+                Url.baseUrl = original
+            }
         }
     }
 
-    class TestToolbar : ToolBarActivity()
-
-    // 只在模拟内容提供器中校验精确和模糊删除的筛选条件。
+    // RxJava 页的 GET 操作在宿主生命周期内发送，保留无值参数和空字符串的区别。
     @Test
-    @Suppress("DEPRECATION") // Robolectric 4.16 通过历史操作记录暴露删除条件。
-    fun mediaSelection() {
-        val resolver = shadowOf(app.contentResolver)
+    fun rxJavaRequestAction() {
+        MockWebServer().use { server ->
+            val original = Url.baseUrl
+            try {
+                Url.baseUrl = server.url("/").toString()
+                server.enqueue(MockResponse().setBody("""{"errorCode":0,"data":{"datas":[]}}"""))
+                ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                    scenario.onActivity { activity ->
+                        runBlocking { RxJavaRequests(activity, activity).execute(RequestAction.SendGet) }
+                    }
+                    val request = checkNotNull(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS))
+                    val url = checkNotNull(request.requestUrl)
+                    assertEquals("/article/list/0/json", url.encodedPath)
+                    assertTrue("aa" in url.queryParameterNames)
+                    assertNull(url.queryParameter("aa"))
+                    assertEquals("", url.queryParameter("bb"))
+                }
+            } finally {
+                Url.baseUrl = original
+            }
+        }
+    }
+
+    // 记录传给提供器的真实条件，测试不会访问系统媒体库。
+    class MediaProvider : ContentProvider() {
+        var rows = MatrixCursor(arrayOf("_display_name"))
+        var filter: String? = null
+        var args: List<String> = emptyList()
+
+        // 使用测试预置的游标，无需初始化数据库。
+        override fun onCreate() = true
+
+        // 保留查询参数，交由调用方读取并关闭游标。
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
+                           selectionArgs: Array<out String>?, sortOrder: String?): MatrixCursor {
+            filter = selection
+            args = selectionArgs.orEmpty().toList()
+            return rows
+        }
+
+        // 只记录删除条件，不执行真实删除。
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
+            filter = selection
+            args = selectionArgs.orEmpty().toList()
+            return 0
+        }
+
+        // 测试数据没有关联的 MIME 类型。
+        override fun getType(uri: Uri): String? = null
+
+        // 拒绝未预期的写入。
+        override fun insert(uri: Uri, values: ContentValues?): Uri = error("Unexpected insert")
+
+        // 拒绝未预期的更新。
+        override fun update(uri: Uri, values: ContentValues?, selection: String?,
+                            selectionArgs: Array<out String>?): Int = error("Unexpected update")
+    }
+
+    // 乱序返回完整列，验证按列名取值并正确绑定含引号的文件名。
+    @Test
+    fun mediaMetadata() {
+        val provider = Robolectric.setupContentProvider(MediaProvider::class.java, "fixture")
+        provider.rows = MatrixCursor(arrayOf("_display_name", "_id", "_data", "_size", "date_added", "date_modified"))
+        provider.rows.addRow(arrayOf("it's.png", "17", "/images/17", "1024", "11", "12"))
+        "content://fixture/items".toUri().dimQuery(app, "it's")
+        assertEquals("_display_name LIKE ?", provider.filter)
+        assertEquals(listOf("%it's%"), provider.args)
+        assertEquals("id=17  size=1024  name=it's.png  data=/images/17  dateAdded=11  dateModified=12",
+            ShadowLog.getLogsForTag("LJX").last().msg)
+        assertTrue(provider.rows.isClosed)
+    }
+
+    // 只提供名称时仍能遍历所有行，空结果也必须释放游标。
+    @Test
+    fun missingMediaColumns() {
         val target = "content://fixture/items".toUri()
+        val provider = Robolectric.setupContentProvider(MediaProvider::class.java, "fixture")
+        provider.rows.addRow(arrayOf("image1"))
+        provider.rows.addRow(arrayOf("image2"))
         target.dimQuery(app, "image")
+        val logs = ShadowLog.getLogsForTag("LJX")
+        assertTrue(logs.any { it.msg.contains("name=image1") })
+        assertEquals("id=null  size=null  name=image2  data=null  dateAdded=null  dateModified=null", logs.last().msg)
+        assertTrue(provider.rows.isClosed)
+
+        provider.rows = MatrixCursor(arrayOf("_display_name"))
+        val before = logs.size
+        target.dimQuery(app, "missing")
+        assertEquals(before, ShadowLog.getLogsForTag("LJX").size)
+        assertTrue(provider.rows.isClosed)
+    }
+
+    // 模糊删除使用名称片段，精确删除要求整个名称匹配。
+    @Test
+    fun mediaSelection() {
+        val provider = Robolectric.setupContentProvider(MediaProvider::class.java, "fixture")
+        val target = "content://fixture/items".toUri()
         target.dimDelete(app, "image")
+        assertEquals("_display_name LIKE ?", provider.filter)
+        assertEquals(listOf("%image%"), provider.args)
         target.delete(app, "image")
-        val deletes = resolver.statements.filterIsInstance<org.robolectric.shadows.ShadowContentResolver.DeleteStatement>()
-        assertEquals(2, deletes.size)
-        assertEquals("_display_name LIKE '%image%'", deletes.first().where)
-        assertEquals("_display_name=?", deletes.last().where)
-        assertArrayEquals(arrayOf("image"), deletes.last().selectionArgs)
+        assertEquals("_display_name=?", provider.filter)
+        assertEquals(listOf("image"), provider.args)
     }
 
     // 模拟事件时间线，确保开始与结束事件都能写入 Android 日志。
@@ -271,7 +400,7 @@ class AndroidContractTest {
         val listener = LoggingEventListener()
         listener.callStart(call)
         listener.callEnd(call)
-        val logs = org.robolectric.shadows.ShadowLog.getLogsForTag("LJX")
+        val logs = ShadowLog.getLogsForTag("LJX")
         assertTrue(logs.any { it.msg.contains("callStart") })
         assertTrue(logs.any { it.msg.contains("callEnd") })
     }

@@ -6,8 +6,7 @@ import com.example.httpsender.interceptor.TokenInterceptor
 import com.example.httpsender.kt.errorCode
 import com.example.httpsender.kt.errorMsg
 import com.example.httpsender.parser.ResponseParser
-import com.example.httpsender.parser.java.DoubleTypeParser
-import com.example.httpsender.parser.java.ResponseParser as JavaParser
+import com.example.httpsender.parser.DoubleTypeParser
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -39,18 +38,17 @@ class SampleContractTest {
         .request(Request.Builder().url(url).tag(IConverter::class.java, GsonConverter.create()).build())
         .protocol(Protocol.HTTP_1_1).code(200).message("ok").body(json.toResponseBody()).build()
 
-    // 两种实现必须兼容无 data 的字符串消息，并保留非零业务码。
+    // 解析器必须兼容无 data 的字符串消息，并保留非零业务码。
     @Test
     fun businessResponses() {
         val success = """{"errorCode":0,"errorMsg":"ok"}"""
         val failure = """{"errorCode":17,"errorMsg":"bad"}"""
-        listOf(ResponseParser<String>(String::class.java), JavaParser<String>(String::class.java)).forEach {
-            assertEquals("ok", it.onParse(response(success)))
-            val error = assertThrows(ParseException::class.java) { it.onParse(response(failure)) }
-            assertEquals(17, (error as Throwable).errorCode)
-            assertEquals("bad", error.errorMsg)
-            assertEquals(url, error.requestUrl)
-        }
+        val parser = ResponseParser<String>(String::class.java)
+        assertEquals("ok", parser.onParse(response(success)))
+        val error = assertThrows(ParseException::class.java) { parser.onParse(response(failure)) }
+        assertEquals(17, (error as Throwable).errorCode)
+        assertEquals("bad", error.errorMsg)
+        assertEquals(url, error.requestUrl)
         val pair = DoubleTypeParser<String, String>(String::class.java, String::class.java)
         assertThrows(ParseException::class.java) { pair.onParse(response(failure)) }
     }
@@ -60,12 +58,12 @@ class SampleContractTest {
     fun modelIdentity() {
         val page = PageList<Article>().apply {
             curPage = 2
-            setDatas(arrayListOf(Article().apply { id = 7; title = "title" }))
+            datas = listOf(Article().apply { id = 7; title = "title" })
         }
-        val result = Response<PageList<Article>>().apply { data = page }
-        assertEquals(2, result.data.curPage)
-        assertEquals(Article().apply { id = 7 }, result.data.datas.single())
-        assertNotEquals(Article().apply { id = 8 }, result.data.datas.single())
+        val result = checkNotNull(Response<PageList<Article>>().apply { data = page }.data)
+        assertEquals(2, result.curPage)
+        assertEquals(Article().apply { id = 7 }, result.datas.single())
+        assertNotEquals(Article().apply { id = 8 }, result.datas.single())
         assertEquals(DownloadTask(url), DownloadTask(url).apply { state = 2 })
         assertNotEquals(DownloadTask(url), DownloadTask(url + "other"))
         assertEquals("new", Name("old").apply { name = "new" }.name)

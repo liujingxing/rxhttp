@@ -79,7 +79,10 @@ public object RxSimpleHttp {
   public fun postEncryptJson(url: String, vararg formatArgs: Any?): RxHttpPostEncryptJsonParam = RxHttp.postEncryptJson(url, *formatArgs).wrapper()
 
   @JvmStatic
-  public fun postEncryptForm(url: String, vararg formatArgs: Any?): RxHttpPostEncryptFormParam = RxHttp.postEncryptForm(url, *formatArgs).wrapper()
+  public fun postEncryptJson1(url: String, vararg formatArgs: Any?): RxHttpPostEncryptJsonParam1 = RxHttp.postEncryptJson1(url, *formatArgs).wrapper()
+
+  @JvmStatic
+  public fun getEncrypt(url: String, vararg formatArgs: Any?): RxHttpGetEncryptParam = RxHttp.getEncrypt(url, *formatArgs).wrapper()
 
   @JvmStatic
   public fun postEncryptForm(
@@ -89,8 +92,5 @@ public object RxSimpleHttp {
   ): RxHttpPostEncryptFormParam = RxHttp.postEncryptForm(url, method, *formatArgs).wrapper()
 
   @JvmStatic
-  public fun getEncrypt(url: String, vararg formatArgs: Any?): RxHttpGetEncryptParam = RxHttp.getEncrypt(url, *formatArgs).wrapper()
-
-  @JvmStatic
-  public fun postEncryptJson1(url: String, vararg formatArgs: Any?): RxHttpPostEncryptJsonParam1 = RxHttp.postEncryptJson1(url, *formatArgs).wrapper()
+  public fun postEncryptForm(url: String, vararg formatArgs: Any?): RxHttpPostEncryptFormParam = RxHttp.postEncryptForm(url, *formatArgs).wrapper()
 }

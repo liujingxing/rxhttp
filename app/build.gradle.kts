@@ -1,17 +1,22 @@
 plugins {
+    alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.android.application)
-    alias(libs.plugins.android.legacy.kapt)
     alias(libs.plugins.ksp)
 }
 
 android {
     namespace = "com.example.httpsender"
-    compileSdk = 37
+    // Compose 1.13.1 的运行库和测试库最低要求 Android SDK 37.1。
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.example.rxhttp"
-        minSdk = 23
-        targetSdk = 35
+        minSdk = 24
+        targetSdk {
+            version = release(37)
+        }
         versionCode = 1
         versionName = "1.0"
 
@@ -39,10 +44,10 @@ android {
 
     buildFeatures {
         buildConfig = true
-        dataBinding = true
+        compose = true
     }
 
-    // Robolectric 需要示例布局和清单来验证页面绑定及应用初始化。
+    // Robolectric 需要示例资源和清单来验证 Compose 宿主及应用初始化。
     testOptions.unitTests.isIncludeAndroidResources = true
 
     lint {
@@ -60,20 +65,17 @@ ksp {
 //    arg("rxhttp_package", "rxhttp")
 }
 
-kapt {
-    includeCompileClasspath = false
-    arguments {
-        arg("rxhttp_rxjava", libs.versions.rxjava.get()) // 可传入 rxjava2、rxjava3 或具体版本号，如 3.1.1
-//        arg("rxhttp_package", "rxhttp") // 设置 RxHttp 相关类的包名，多 module 依赖时需要配置不同包名
-    }
-}
 
 dependencies {
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+
     implementation(libs.androidx.appcompat)
-    implementation(libs.androidx.recyclerview)
-    implementation(libs.androidx.constraintlayout)
-    implementation(libs.github.magicindicator)
-    implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.livedata.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
@@ -81,7 +83,6 @@ dependencies {
 
     implementation(projects.rxhttp)
     ksp(projects.rxhttpCompiler)
-//    kapt(projects.rxhttpCompiler)
 
     implementation(libs.okhttp)
     testImplementation(libs.mockwebserver)
@@ -90,7 +91,7 @@ dependencies {
 //    ksp(libs.rxhttp.compiler)
 //    kapt(libs.rxhttp.compiler)
 
-    // 管理 RxJava 及生命周期，Activity/Fragment 销毁时自动关闭未完成的请求
+    // 管理 RxJava 及生命周期，Activity 销毁时自动关闭未完成的请求
     implementation(libs.github.rxlife.rxjava3)
     implementation(libs.rxandroid)
     implementation(libs.rxjava)
@@ -110,14 +111,17 @@ dependencies {
     implementation(projects.rxhttpConverter.converterJackson)
 
     testImplementation(libs.junit)
-    testImplementation(libs.androidx.junit)
+    testImplementation(libs.androidx.test.core)
     testImplementation(libs.robolectric)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    implementation(libs.utilcodex)
 
     testImplementation(libs.kotlin.compile.testing.ksp)
     testImplementation(libs.kotlinpoet)
     testImplementation(libs.kotlinpoet.ksp)
-    testImplementation(projects.rxhttpCompiler)
+}
+
+// 本地编译测试直接调用 KspProvider，复用应用的处理器依赖。
+configurations.testImplementation {
+    extendsFrom(configurations.ksp.get())
 }
