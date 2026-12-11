@@ -83,6 +83,8 @@ git tag publish/v1.0.0-beta1 origin/ktor/develop
 git push origin refs/tags/publish/v1.0.0-beta1
 ```
 
+如果发布在上传前失败，且修复涉及工作流本身，从修复后的提交创建新的触发 tag，例如 `publish/retry-1/v1.0.0-beta1`。最后一段仍指向原版本 tag，Maven 版本仍为 `1.0.0-beta1`。
+
 ## 5. 查看运行记录并确认部署结果
 
 1. 推送 tag 后，在仓库的 **Actions** 页面查看 **Publish to Maven Central**。如果当前地址是 `/actions/new`，回到 `/actions` 查看运行记录。 [RxHttp Actions](https://github.com/liujingxing/rxhttp/actions)

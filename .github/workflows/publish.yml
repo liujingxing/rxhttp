@@ -7,6 +7,8 @@ on:
       - '[0-9]*'
       - 'publish/v[0-9]*'
       - 'publish/[0-9]*'
+      - 'publish/retry-*/v[0-9]*'
+      - 'publish/retry-*/[0-9]*'
 
 permissions:
   contents: read
@@ -28,7 +30,7 @@ jobs:
         id: resolve
         shell: bash
         run: |
-          tag=${GITHUB_REF_NAME#publish/}
+          tag=${GITHUB_REF_NAME##*/}
           if [[ ! "$tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9]+([.-][A-Za-z0-9]+)*)?$ ]]; then
             echo "Use a version tag such as v4.0.0 or v4.0.0-rc.1." >&2
             exit 1
@@ -73,7 +75,7 @@ jobs:
 
       - uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-37 build-tools;36.0.0'
+          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
 
       - name: Build and sign all publications
