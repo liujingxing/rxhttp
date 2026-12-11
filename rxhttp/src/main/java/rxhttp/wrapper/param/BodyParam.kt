@@ -42,5 +42,9 @@ class BodyParam(
     }
 
     // 原始请求体不接收键值字段，保持链式调用。
-    override fun add(key: String, value: Any) = this
+    override fun add(key: String?, value: Any?): BodyParam {
+        key!!
+        value!!
+        return this
+    }
 }

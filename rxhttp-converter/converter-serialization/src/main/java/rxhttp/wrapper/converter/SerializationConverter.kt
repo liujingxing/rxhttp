@@ -20,11 +20,11 @@ class SerializationConverter(
 
     // 按目标类型解析响应正文。
     @Suppress("UNCHECKED_CAST")
-    override fun <T : Any> convert(
+    override fun <T> convert(
         body: ResponseBody,
         type: Type,
         needDecodeResult: Boolean
-    ): T {
+    ): T & Any {
         var json = body.string()
         // 按请求约定先解码响应。
         if (needDecodeResult) {
@@ -32,14 +32,14 @@ class SerializationConverter(
         }
         // 字符串目标跳过对象反序列化。
         if (type == String::class.java) {
-            return json as T
+            return json as (T & Any)
         }
         val serializer = format.serializersModule.serializer(type)
-        return format.decodeFromString(serializer, json) as T
+        return format.decodeFromString(serializer, json) as (T & Any)
     }
 
     // 将业务值序列化为请求体。
-    override fun <T : Any> convert(value: T): RequestBody {
+    override fun <T> convert(value: T): RequestBody {
         // 区分集合、映射与普通对象的序列化方式。
         val json = when (value) {
             is Collection<*> -> {
@@ -55,7 +55,7 @@ class SerializationConverter(
                 }.write(value).toString()
             }
             else -> {
-                val serializer = format.serializersModule.serializer(value::class.java)
+                val serializer = format.serializersModule.serializer(value!!::class.java)
                 format.encodeToString(serializer, value)
             }
         }

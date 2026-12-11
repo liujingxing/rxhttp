@@ -323,7 +323,7 @@ class KClassHelper(
                 fun setMultiParallel(): RxHttpFormParam = setMultiType(MultipartBody.PARALLEL)
 
                 //Set the MIME type
-                fun setMultiType(multiType: MediaType?): RxHttpFormParam = apply { param.multiType = multiType }
+                fun setMultiType(multiType: MediaType?): RxHttpFormParam = apply { param.setMultiType(multiType) }
             }
 
         """.trimIndent()

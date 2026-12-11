@@ -51,7 +51,7 @@ class RequestContractTest {
         assertEquals("bytes=5-", param.getHeader("Range"))
         assertEquals("bytes=1-5", Param.get(url).setRangeHeader(1, 5).getHeader("Range"))
         assertNull(param.buildRequest().body)
-        assertFalse(param.isAssemblyEnabled)
+        assertFalse(param.isAssemblyEnabled())
     }
 
     // 同名字段按键替换，文件部分加入后切换为分段表单。
@@ -64,7 +64,7 @@ class RequestContractTest {
         assertEquals("a=a%26b&b=%2F", out.readUtf8())
         assertEquals(KeyValuePair("a", 1), KeyValuePair("a", 2, true))
         form.addPart(MultipartBody.Part.createFormData("c", "x"))
-        assertTrue(form.isMultipart)
+        assertTrue(form.isMultipart())
         assertEquals(3, (form.requestBody as MultipartBody).size)
         val raw = "raw".toRequestBody()
         assertSame(raw, Param.postBody(url).setBody(raw).getRequestBody())

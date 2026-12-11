@@ -299,4 +299,11 @@ public class OkHttpCompat {
         diff = (diff != 0) ? diff : (versionArr1.length - versionArr2.length);
         return diff;
     }
+
+    @SuppressWarnings("deprecation")
+    public static boolean promisesBodyForLog(okhttp3.Response response) {
+        return okHttpVersionCompare("4.0.0") >= 0
+            ? okhttp3.internal.http.HttpHeaders.promisesBody(response)
+            : okhttp3.internal.http.HttpHeaders.hasBody(response);
+    }
 }

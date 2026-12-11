@@ -153,7 +153,7 @@ class RxHttpGenerator(
             .let { propertySpecs.add(it) }
 
         val headersFun = FunSpec.getterBuilder()
-            .addStatement("return param.headers")
+            .addStatement("return param.getHeaders()!!")
             .build()
 
         PropertySpec.builder("headers", headerName)
@@ -163,7 +163,7 @@ class RxHttpGenerator(
             .let { propertySpecs.add(it) }
 
         val headersBuilderFun = FunSpec.getterBuilder()
-            .addStatement("return param.headersBuilder")
+            .addStatement("return param.getHeadersBuilder()")
             .build()
 
         PropertySpec.builder("headersBuilder", headerBuilderName)
@@ -173,7 +173,7 @@ class RxHttpGenerator(
             .let { propertySpecs.add(it) }
 
         val cacheStrategyFun = FunSpec.getterBuilder()
-            .addStatement("return param.cacheStrategy")
+            .addStatement("return param.getCacheStrategy()")
             .build()
 
         PropertySpec.builder("cacheStrategy", cacheStrategyName)
@@ -209,7 +209,7 @@ class RxHttpGenerator(
                     b.writeTimeout(writeTimeoutMillis, %T.MILLISECONDS)
                 }
                 
-                if (param.cacheMode != CacheMode.ONLY_NETWORK) {
+                if (param.getCacheMode() != CacheMode.ONLY_NETWORK) {
                     val b = builder ?: okClient.newBuilder().also { builder = it }
                     b.addInterceptor(%T(cacheStrategy))
                 }
@@ -330,7 +330,7 @@ class RxHttpGenerator(
 
         FunSpec.builder("setUrl")
             .addParameter("url", STRING)
-            .addStatement("param.url = url")
+            .addStatement("param.setUrl(url)")
             .addStatement("return self()")
             .returns(typeVariableR)
             .build()
@@ -601,7 +601,7 @@ class RxHttpGenerator(
 
         FunSpec.builder("setHeadersBuilder")
             .addParameter("builder", headerBuilderName)
-            .addStatement("param.headersBuilder = builder")
+            .addStatement("param.setHeadersBuilder(builder)")
             .addStatement("return self()")
             .returns(typeVariableR)
             .build()
@@ -615,7 +615,7 @@ class RxHttpGenerator(
                 """.trimIndent()
             )
             .addParameter("enabled", BOOLEAN)
-            .addStatement("param.isAssemblyEnabled = enabled")
+            .addStatement("param.setAssemblyEnabled(enabled)")
             .addStatement("return self()")
             .returns(typeVariableR)
             .build()
@@ -638,14 +638,14 @@ class RxHttpGenerator(
             .let { methodList.add(it) }
 
         FunSpec.builder("isAssemblyEnabled")
-            .addStatement("return param.isAssemblyEnabled")
+            .addStatement("return param.isAssemblyEnabled()")
             .returns(BOOLEAN)
             .build()
             .let { methodList.add(it) }
 
         FunSpec.builder("getHeader")
             .addParameter("key", STRING)
-            .addStatement("return param.getHeader(key)")
+            .addStatement("return param.getHeader(key)!!")
             .returns(STRING)
             .build()
             .let { methodList.add(it) }
@@ -688,7 +688,7 @@ class RxHttpGenerator(
 
         FunSpec.builder("setCacheKey")
             .addParameter("cacheKey", STRING)
-            .addStatement("param.cacheKey = cacheKey")
+            .addStatement("param.setCacheKey(cacheKey)")
             .addStatement("return self()")
             .returns(typeVariableR)
             .build()
@@ -696,7 +696,7 @@ class RxHttpGenerator(
 
         FunSpec.builder("setCacheValidTime")
             .addParameter("cacheValidTime", LONG)
-            .addStatement("param.cacheValidTime = cacheValidTime")
+            .addStatement("param.setCacheValidTime(cacheValidTime)")
             .addStatement("return self()")
             .returns(typeVariableR)
             .build()
@@ -704,7 +704,7 @@ class RxHttpGenerator(
 
         FunSpec.builder("setCacheMode")
             .addParameter("cacheMode", cacheModeName)
-            .addStatement("param.cacheMode = cacheMode")
+            .addStatement("param.setCacheMode(cacheMode)")
             .addStatement("return self()")
             .returns(typeVariableR)
             .build()
@@ -797,7 +797,7 @@ class RxHttpGenerator(
             .addCode(
                 """
                 val newUrl = addDomainIfAbsent(param.simpleUrl, domain)
-                param.url = newUrl
+                param.setUrl(newUrl)
                 return self()
                 """.trimIndent()
             )
