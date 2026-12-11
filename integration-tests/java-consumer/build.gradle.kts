@@ -10,8 +10,8 @@ java {
 }
 
 dependencies {
-    implementation("com.github.liujingxing.rxhttp:rxhttp-jvm:$rxHttpVersion")
-    annotationProcessor("com.github.liujingxing.rxhttp:rxhttp-compiler:$rxHttpVersion")
+    implementation("io.github.liujingxing:rxhttp-jvm:$rxHttpVersion")
+    annotationProcessor("io.github.liujingxing:rxhttp-compiler:$rxHttpVersion")
     testImplementation(libs.junit)
 }
 

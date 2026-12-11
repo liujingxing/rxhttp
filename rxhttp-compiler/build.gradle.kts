@@ -10,7 +10,6 @@ dependencies {
     implementation(libs.kotlinpoet)
     implementation(libs.kotlinpoet.ksp)
     implementation(libs.kotlinpoet.javapoet)
-//    implementation(libs.rxhttp.annotation)
     implementation(projects.rxhttpAnnotation)
     implementation(libs.symbol.processing.api)
 }

@@ -1,15 +1,12 @@
 # RxHttp
 
-[English](https://github.com/liujingxing/rxhttp/blob/master/README.md) | 中文文档
+[English](README.md) | 中文文档
 
-[![](https://jitpack.io/v/liujingxing/rxhttp.svg)](https://jitpack.io/#liujingxing/rxhttp) 
 ![](https://img.shields.io/badge/API-23+-blue.svg)
 [![](https://img.shields.io/badge/change-更新日志-success.svg)](https://github.com/liujingxing/rxhttp/wiki/%E6%9B%B4%E6%96%B0%E6%97%A5%E5%BF%97)
 [![](https://img.shields.io/badge/FAQ-常见问题-success.svg)](https://github.com/liujingxing/rxhttp/wiki/FAQ)
 [![](https://img.shields.io/badge/掘金-@刘一刀-blue.svg)](https://juejin.cn/user/272334612601559/posts)
 <!--[![](https://img.shields.io/badge/QQ群-378530627-red.svg)](https://jq.qq.com/?_wv=1027&k=E53Hakvv)-->
-
-# [(RxHttp 3.0 更新指南，升级必看)](https://github.com/liujingxing/rxhttp/wiki/RxHttp-3.0-%E6%9B%B4%E6%96%B0%E6%8C%87%E5%8D%97%EF%BC%8C%E5%8D%87%E7%BA%A7%E5%BF%85%E7%9C%8B)
 
 # 使用RxHttp的知名App
 
@@ -107,28 +104,61 @@ wiki详细文档：https://github.com/liujingxing/rxhttp/wiki  (此文档会持�
 
 # 4、上手准备
 
-新版基于 Ktor 3.6.1。Android 最低支持 API 23，默认使用 Ktor 的 Android 引擎和系统 TLS。JVM 使用 Apache5，iOS 使用 Darwin，覆盖 arm64 真机和 Apple Silicon 模拟器。Kotlin 工程使用 KSP 2.3.12 或更高版本，Java 模块可用 `annotationProcessor` 生成请求构建器。
+新版基于 Ktor 3.6.1。Android 要求 `minSdk` 至少为 23、`compileSdk` 至少为 37，默认使用 Ktor 的 Android 引擎和系统 TLS。JVM 使用 Apache5，iOS 使用 Darwin，覆盖 arm64 真机和 Apple Silicon 模拟器。RxHttp 会引入各平台的默认引擎作为运行时依赖。自行创建 `HttpClient` 时，如果代码直接引用某个引擎，在当前模块声明对应的依赖。
 
 ## 4.1、添加依赖
 
-在所用的 Maven 仓库发布产物后，为运行库和编译器指定同一版本。
+在 Gradle 的依赖仓库中添加 `mavenCentral()`。下文的 `4.0.0` 用于演示坐标，接入时请选择已发布的版本，并统一运行库、编译器和可选转换器的版本。
+
+### Android 或 JVM Kotlin 模块
+
+使用 KSP 2.3.12 或更高版本。
 
 ```kotlin
 plugins {
     id("com.google.devtools.ksp") version "2.3.12"
 }
 
-val rxHttpVersion = "4.0.0-SNAPSHOT"
+val rxHttpVersion = "4.0.0"
 
 dependencies {
-    implementation("com.github.liujingxing.rxhttp:rxhttp:$rxHttpVersion")
-    ksp("com.github.liujingxing.rxhttp:rxhttp-compiler:$rxHttpVersion")
+    implementation("io.github.liujingxing:rxhttp:$rxHttpVersion")
+    ksp("io.github.liujingxing:rxhttp-compiler:$rxHttpVersion")
 }
 ```
 
-Java 模块可使用 `annotationProcessor(...)` 生成请求构建器，再在 Kotlin 协程中执行请求。使用相对 URL 时，可通过 `@DefaultDomain` 配置默认域名。使用 Maven 的 JVM 工程请看 [Maven 依赖](maven_dependency.md)。
+### KMP 共享模块
 
-KMP 工程将运行库加入 `commonMain`，将编译器加入 `kspCommonMainMetadata`，并设置 `rxhttp_platform=common`。将 `build/generated/ksp/metadata/commonMain/kotlin` 加入 `commonMain`，让各平台的 KSP 和编译任务依赖 `kspCommonMainKotlinMetadata`。可参考 [完整的共享模块配置](integration-tests/shared/build.gradle.kts)。
+在共享模块应用 KSP，将运行库放在 `commonMain`，让 RxHttp 的共享 API 只生成一次。
+
+```kotlin
+val rxHttpVersion = "4.0.0"
+
+kotlin {
+    sourceSets {
+        commonMain {
+            kotlin.srcDir(layout.buildDirectory.dir("generated/ksp/metadata/commonMain/kotlin"))
+            dependencies {
+                implementation("io.github.liujingxing:rxhttp:$rxHttpVersion")
+            }
+        }
+    }
+}
+
+dependencies {
+    add("kspCommonMainMetadata", "io.github.liujingxing:rxhttp-compiler:$rxHttpVersion")
+}
+
+ksp {
+    arg("rxhttp_platform", "common")
+}
+```
+
+让各平台的 KSP 和 Kotlin 编译任务依赖 `kspCommonMainKotlinMetadata`，以便编译生成的 API。 [含目标平台和任务配置的共享模块示例](integration-tests/shared/build.gradle.kts)
+
+### Java 请求构建器
+
+需要在 Java 模块生成请求构建器时，添加 `annotationProcessor("io.github.liujingxing:rxhttp-compiler:$rxHttpVersion")`，再在 Kotlin 协程中执行请求。Maven JVM 工程使用 `io.github.liujingxing:rxhttp-jvm`，编译器可加入 javac 的处理器路径。 [Maven JVM 配置](maven_dependency.md)
 
 ## 4.2、配置请求
 
@@ -137,11 +167,11 @@ KMP 工程将运行库加入 `commonMain`，将编译器加入 `kspCommonMainMet
 - `@DefaultDomain` 为相对 URL 提供默认域名。Kotlin 中可标注有 backing field 的公开顶层属性。
 - 默认生成包名为 `rxhttp.wrapper.param`。多个模块各自生成时，通过 KSP 的 `rxhttp_package` 或 javac 的 `-Arxhttp_package=...` 区分包名。
 - Android/JVM 默认使用 Gson，可直接解析现有 DTO。iOS 默认使用 kotlinx.serialization，实体可加 `@Serializable` 或注册序列化器。
-- Android/JVM 可选择其他转换器。例如添加同版本的 `converter-moshi`，通过 `setConverter(MoshiConverter.create())` 配置。
+- Android/JVM 可选择其他转换器。例如添加同版本的 `io.github.liujingxing:converter-moshi`，通过 `setConverter(MoshiConverter.create())` 配置。
 
 ## 4.3、从 3.x 升级
 
-完整差异、替换示例和验收步骤见 [3.5.2 → 4.0 迁移指南](docs/migration-3.5.2-to-4.0.md)。
+RxHttp 3.x 产物仍由 JitPack 提供。升级到 4.x 时，需要更新依赖坐标并检查受影响的 API。 [3.x 的 JitPack 产物](https://jitpack.io/#liujingxing/rxhttp) · [3.5.2 → 4.0 迁移指南](docs/migration-3.5.2-to-4.0.md)
 
 | 原有用法 | Ktor 版本 |
 | --- | --- |
@@ -155,7 +185,7 @@ KMP 工程将运行库加入 `commonMain`，将编译器加入 `kspCommonMainMet
 
 处理原始响应时可使用 Ktor 的 `bodyAsText()`、`bodyAsBytes()` 或 `bodyAsChannel()`。在挂起调用 `newCall().useResponse { response -> ... }` 的代码块内读取流式响应。`toAwait<HttpResponse>().await()` 会缓冲响应体，返回后仍可读取。
 
-本地发布及验收命令见 [英文文档](README.md#verify-locally)。
+从源码验证消费工程可使用 [本地验收命令](README.md#verify-locally)。维护者可参考 [Maven Central 发布流程](docs/publishing.md)。
 
 # 5、混淆
 

@@ -29,7 +29,7 @@ kotlin {
         commonMain {
             kotlin.srcDir(layout.buildDirectory.dir("generated/ksp/metadata/commonMain/kotlin"))
             dependencies {
-                implementation("com.github.liujingxing.rxhttp:rxhttp:$rxHttpVersion")
+                implementation("io.github.liujingxing:rxhttp:$rxHttpVersion")
             }
         }
         commonTest.dependencies {
@@ -41,7 +41,7 @@ kotlin {
 }
 
 dependencies {
-    add("kspCommonMainMetadata", "com.github.liujingxing.rxhttp:rxhttp-compiler:$rxHttpVersion")
+    add("kspCommonMainMetadata", "io.github.liujingxing:rxhttp-compiler:$rxHttpVersion")
 }
 
 ksp {

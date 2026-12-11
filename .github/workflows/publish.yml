@@ -1,0 +1,108 @@
+name: Publish to Maven Central
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Git tag to publish (for example, v4.0.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maven-central-${{ inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: macos-26
+    steps:
+      - name: Read release version
+        id: release
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9]+([.-][A-Za-z0-9]+)*)?$ ]]; then
+            echo "Use a version tag such as v4.0.0 or v4.0.0-rc.1." >&2
+            exit 1
+          fi
+          printf 'tag=%s\nversion=%s\n' "$RELEASE_TAG" "${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
+
+      - name: Build and sign all publications
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
+        run: ./gradlew --no-configuration-cache centralBundle -PcentralRelease "-Pversion=$RELEASE_VERSION"
+
+      - name: Test the staged Maven artifacts
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          staging="$PWD/build/central-staging"
+          ./gradlew -p integration-tests "-PrxhttpRepository=$staging" "-PrxhttpVersion=$RELEASE_VERSION" \
+            :shared:jvmTest :shared:testAndroidHostTest :shared:compileKotlinIosArm64 :shared:compileKotlinIosSimulatorArm64
+          ./gradlew -p integration-tests "-PrxhttpRepository=$staging" "-PrxhttpVersion=$RELEASE_VERSION" \
+            -PrxhttpMavenPom :java-consumer:test
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rxhttp-${{ steps.release.outputs.version }}-central
+          path: build/distributions/rxhttp-${{ steps.release.outputs.version }}-central.zip
+          if-no-files-found: error
+
+      - name: Publish the bundle
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+        run: |
+          : "${CENTRAL_USERNAME:?Missing CENTRAL_USERNAME}"
+          : "${CENTRAL_PASSWORD:?Missing CENTRAL_PASSWORD}"
+          token=$(printf '%s:%s' "$CENTRAL_USERNAME" "$CENTRAL_PASSWORD" | base64 | tr -d '\r\n')
+          echo "::add-mask::$token"
+          api=https://central.sonatype.com/api/v1/publisher
+          bundle="build/distributions/rxhttp-$RELEASE_VERSION-central.zip"
+          deployment=$(curl --silent --show-error --fail-with-body --max-time 300 \
+            -H "Authorization: Bearer $token" \
+            -F "bundle=@$bundle;type=application/octet-stream" \
+            "$api/upload?name=rxhttp-$RELEASE_VERSION&publishingType=AUTOMATIC")
+          echo "Maven Central deployment: $deployment" >> "$GITHUB_STEP_SUMMARY"
+
+          for ((attempt = 1; attempt <= 60; attempt++)); do
+            status=$(curl --silent --show-error --fail-with-body --retry 3 --max-time 30 \
+              -X POST -H "Authorization: Bearer $token" "$api/status?id=$deployment")
+            state=$(jq -er '.deploymentState' <<< "$status")
+            echo "Maven Central deployment $deployment: $state"
+            case "$state" in
+              PUBLISHED) exit 0 ;;
+              FAILED) jq '.errors' <<< "$status" >&2; exit 1 ;;
+            esac
+            sleep 15
+          done
+          echo "Check the deployment status in the Central Portal for $deployment." >&2
+          exit 1

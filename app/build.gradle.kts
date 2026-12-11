@@ -76,16 +76,6 @@ dependencies {
     implementation(projects.rxhttp)
     ksp(projects.rxhttpCompiler)
 
-//    implementation(libs.rxhttp)
-//    ksp(libs.rxhttp.compiler)
-
-//    implementation(libs.rxhttp.converter.serialization)
-//    implementation(libs.rxhttp.converter.fastjson)
-//    implementation(libs.rxhttp.converter.jackson)
-//    implementation(libs.rxhttp.converter.moshi)
-//    implementation(libs.rxhttp.converter.protobuf)
-//    implementation(libs.rxhttp.converter.simplexml)
-
     implementation(projects.rxhttpConverter.converterSerialization)
     implementation(projects.rxhttpConverter.converterFastjson)
     implementation(projects.rxhttpConverter.converterSimplexml)

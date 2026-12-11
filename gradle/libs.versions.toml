@@ -25,7 +25,6 @@ magicindicator = "1.7.0"
 moshi = "1.15.2"
 protobufJava = "4.36.2"
 recyclerview = "1.4.0"
-rxhttp = "3.5.2"
 simpleXml = "2.7.1"
 utilcodex = "1.31.1"
 ksp = "2.3.12"
@@ -43,15 +42,6 @@ androidx-lifecycle-service = { module = "androidx.lifecycle:lifecycle-service", 
 androidx-lifecycle-viewmodel-ktx = { module = "androidx.lifecycle:lifecycle-viewmodel-ktx", version.ref = "lifecycleRuntime" }
 androidx-recyclerview = { module = "androidx.recyclerview:recyclerview", version.ref = "recyclerview" }
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar" }
-rxhttp = { module = "com.github.liujingxing.rxhttp:rxhttp", version.ref = "rxhttp" }
-rxhttp-compiler = { module = "com.github.liujingxing.rxhttp:rxhttp-compiler", version.ref = "rxhttp" }
-rxhttp-annotation = { module = "com.github.liujingxing.rxhttp:rxhttp-annotation", version.ref = "rxhttp" }
-rxhttp-converter-fastjson = { module = "com.github.liujingxing.rxhttp:converter-fastjson", version.ref = "rxhttp" }
-rxhttp-converter-jackson = { module = "com.github.liujingxing.rxhttp:converter-jackson", version.ref = "rxhttp" }
-rxhttp-converter-moshi = { module = "com.github.liujingxing.rxhttp:converter-moshi", version.ref = "rxhttp" }
-rxhttp-converter-protobuf = { module = "com.github.liujingxing.rxhttp:converter-protobuf", version.ref = "rxhttp" }
-rxhttp-converter-serialization = { module = "com.github.liujingxing.rxhttp:converter-serialization", version.ref = "rxhttp" }
-rxhttp-converter-simplexml = { module = "com.github.liujingxing.rxhttp:converter-simplexml", version.ref = "rxhttp" }
 fastjson = { module = "com.alibaba:fastjson", version.ref = "fastjson" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version.ref = "jacksonCore" }

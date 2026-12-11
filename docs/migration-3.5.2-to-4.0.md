@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 网络引擎与平台 | OkHttp，面向 Android 和 JVM | Ktor 3.6.1。Android 使用 Ktor Android 引擎和系统 TLS，默认 HTTP/1.1。JVM 使用 Apache5，支持 HTTP/2。iOS 使用 Darwin，覆盖 arm64 真机与 Apple Silicon 模拟器 |
 | Android 版本 | 旧项目可通过搭配相应版本的 OkHttp 支持较早的系统 | `minSdk` 为 23，当前 AAR 要求 `compileSdk` 至少为 37 |
-| 依赖 | `rxhttp` 搭配单独声明的 OkHttp 依赖 | Gradle 使用 `rxhttp`，纯 Maven JVM 使用 `rxhttp-jvm`。主库按目标平台引入 Ktor 引擎 |
+| 依赖 | JitPack 的 `com.github.liujingxing.rxhttp:rxhttp`，搭配单独声明的 OkHttp 依赖 | Maven Central 的 `io.github.liujingxing:rxhttp`。纯 Maven JVM 使用 `io.github.liujingxing:rxhttp-jvm`。主库按目标平台引入默认 Ktor 引擎 |
 | 代码生成 | KSP、KAPT 或 Java `annotationProcessor` | Kotlin 使用 KSP，Java 模块可使用 `annotationProcessor` 生成请求构建器。KMP 共享代码在 `kspCommonMainMetadata` 生成一次。KAPT 入口已移除 |
 | 常规请求 | `RxHttp.get(...)`、`postForm(...)`、`postJson(...)` 和链式参数 | 继续使用相同的工厂方法、查询参数和字符串请求头 API |
 | 结果与取消 | Await、Flow、Java 同步请求、可选 RxJava 2/3 | 在 Kotlin 协程中使用 Await、Flow 或 `newCall().useResponse { ... }`。Java 同步请求、`toObservableXxx`、`toDownloadObservable` 和 `rxhttp_rxjava` 已移除 |
@@ -21,21 +21,22 @@
 
 ## 1. 更换构建配置
 
-在所用 Maven 仓库中准备新版产物后，统一运行库、编译器及可选转换器的 RxHttp 版本。`4.0.0-SNAPSHOT` 是当前开发版坐标。仓库目录 `build/verification-repository` 可用于本地验证，详见 [本地发布命令](../README.md#verify-locally)。
+Gradle 使用 `mavenCentral()` 获取 4.x 产物。将原来的 `com.github.liujingxing.rxhttp` 改为 `io.github.liujingxing`，并统一运行库、编译器和可选转换器的版本。`4.0.0` 用于演示，接入时请选择已经发布的版本。3.x 产物继续由 JitPack 提供。如果其他依赖仍使用 JitPack，可以保留现有仓库配置。 [3.x 的 JitPack 产物](https://jitpack.io/#liujingxing/rxhttp) · [本地源码验收](../README.md#verify-locally)
 
 ### Android 或 JVM Kotlin 工程
 
-原来已经使用 KSP 的工程更新 RxHttp 版本即可。使用 KAPT 的工程，将 RxHttp 的 `kapt(...)` 换为 `ksp(...)`。如果工程里的其他处理器仍依赖 KAPT，可保留它们的配置。
+原来已使用 KSP 的工程更新运行库和编译器坐标即可。使用 KAPT 的工程，将 RxHttp 的 `kapt(...)` 换为 `ksp(...)`。如果工程里的其他处理器仍依赖 KAPT，可保留它们的配置。
 
 ```kotlin
 plugins {
     id("com.google.devtools.ksp") version "2.3.12"
 }
 
-val rxHttpVersion = "4.0.0-SNAPSHOT"
+val rxHttpVersion = "4.0.0"
+
 dependencies {
-    implementation("com.github.liujingxing.rxhttp:rxhttp:$rxHttpVersion")
-    ksp("com.github.liujingxing.rxhttp:rxhttp-compiler:$rxHttpVersion")
+    implementation("io.github.liujingxing:rxhttp:$rxHttpVersion")
+    ksp("io.github.liujingxing:rxhttp-compiler:$rxHttpVersion")
 }
 ```
 
@@ -43,8 +44,8 @@ dependencies {
 
 ### KMP 共享代码和纯 Java
 
-- KMP 将 `rxhttp` 放入 `commonMain`，通过 `kspCommonMainMetadata` 添加编译器并设置 `rxhttp_platform=common`。将 `build/generated/ksp/metadata/commonMain/kotlin` 加入 `commonMain`，让相关 KSP 和编译任务依赖 `kspCommonMainKotlinMetadata`。同一个生成包只生成一次。 [完整 KMP 配置](../integration-tests/shared/build.gradle.kts)
-- Java 模块可通过 `annotationProcessor(...)` 生成请求构建器，再在 Kotlin 协程里执行。纯 Maven JVM 工程将运行库换为 `rxhttp-jvm`，编译器仍放在 javac 处理器路径。原 Maven 配置若显式指定了 `AnnotationRxJava2Processor` 或 `AnnotationRxJava3Processor`，删除这些处理器项，让 javac 发现新版处理器。 [Maven 配置](../maven_dependency.md)
+- KMP 将 `io.github.liujingxing:rxhttp` 放入 `commonMain`，通过 `kspCommonMainMetadata` 添加同版本的编译器，并设置 `rxhttp_platform=common`。将 `build/generated/ksp/metadata/commonMain/kotlin` 加入 `commonMain`，让相关 KSP 和编译任务依赖 `kspCommonMainKotlinMetadata`。共享 API 只生成一次。 [完整 KMP 配置](../integration-tests/shared/build.gradle.kts)
+- Java 模块可通过 `annotationProcessor(...)` 生成请求构建器，再在 Kotlin 协程里执行。纯 Maven JVM 工程将运行库换为 `io.github.liujingxing:rxhttp-jvm`，同组的编译器仍放在 javac 处理器路径。原 Maven 配置若显式指定了 `AnnotationRxJava2Processor` 或 `AnnotationRxJava3Processor`，删除这些处理器项，让 javac 发现新版处理器。 [Maven 配置](../maven_dependency.md)
 
 ## 2. 替换 RxJava 与同步调用
 
@@ -74,7 +75,7 @@ suspend fun loadArticles(): String =
 
 ## 3. 配置 Ktor 客户端、超时和日志
 
-默认客户端按平台创建。原来的 `RxHttpPlugins.init(okHttpClient)`、`getOkHttpClient()`、`newOkClientBuilder()` 对应新版的 `init(httpClient)`、`getHttpClient()` 及 Ktor 客户端配置。给现有默认客户端派生配置，可以保留 RxHttp 已装入的 `HttpTimeout` 和 `HttpCookies`。
+默认客户端和引擎由 RxHttp 按平台提供。自行创建客户端的代码如果直接引用某个引擎，在当前模块声明相应的 Ktor 依赖。原来的 `RxHttpPlugins.init(okHttpClient)`、`getOkHttpClient()`、`newOkClientBuilder()` 对应新版的 `init(httpClient)`、`getHttpClient()` 及 Ktor 客户端配置。给现有默认客户端派生配置，可以保留 RxHttp 已装入的 `HttpTimeout` 和 `HttpCookies`。
 
 **3.5.2**
 

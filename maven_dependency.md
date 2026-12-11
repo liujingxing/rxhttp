@@ -1,15 +1,17 @@
 # Maven JVM setup
 
-Use the JVM artifact and place the compiler on the javac annotation processor path to generate request builders in Java. Execute requests from Kotlin coroutines using Await, Flow, or `newCall().useResponse { ... }`. Use `@DefaultDomain` to set a default domain for relative URLs and use the same version for both artifacts.
+Use `io.github.liujingxing:rxhttp-jvm` from Maven Central. Apache5 is included as the default Ktor engine. The example uses `4.0.0` to illustrate the coordinates. Choose a published version and use it for both the runtime and the compiler.
+
+Add the compiler to javac's annotation processor path if you generate request builders in Java. Execute requests from Kotlin coroutines using Await, Flow, or `newCall().useResponse { ... }`. Use `@DefaultDomain` to set the base URL for relative requests.
 
 ```xml
 <properties>
-    <rxhttp.version>4.0.0-SNAPSHOT</rxhttp.version>
+    <rxhttp.version>4.0.0</rxhttp.version>
 </properties>
 
 <dependencies>
     <dependency>
-        <groupId>com.github.liujingxing.rxhttp</groupId>
+        <groupId>io.github.liujingxing</groupId>
         <artifactId>rxhttp-jvm</artifactId>
         <version>${rxhttp.version}</version>
     </dependency>
@@ -25,7 +27,7 @@ Use the JVM artifact and place the compiler on the javac annotation processor pa
                 <release>8</release>
                 <annotationProcessorPaths>
                     <path>
-                        <groupId>com.github.liujingxing.rxhttp</groupId>
+                        <groupId>io.github.liujingxing</groupId>
                         <artifactId>rxhttp-compiler</artifactId>
                         <version>${rxhttp.version}</version>
                     </path>

@@ -1,10 +1,6 @@
 # RxHttp
 
-English | [中文文档](https://github.com/liujingxing/rxhttp/blob/master/README_zh.md)
-
-[![](https://jitpack.io/v/liujingxing/rxhttp.svg)](https://jitpack.io/#liujingxing/rxhttp)
-
-# [(RxHttp 3.0 更新指南，升级必看)](https://github.com/liujingxing/rxhttp/wiki/RxHttp-3.0-%E6%9B%B4%E6%96%B0%E6%8C%87%E5%8D%97%EF%BC%8C%E5%8D%87%E7%BA%A7%E5%BF%85%E7%9C%8B)
+English | [中文文档](README_zh.md)
 
 # 使用RxHttp的知名App
 
@@ -47,28 +43,59 @@ val users = RxHttp.get("https://api.example.com/users")
 
 ## 2. Setup
 
-The development build uses Ktor 3.6.1. Android supports API 23 and higher using Ktor's Android engine with platform TLS. JVM uses Apache5, and iOS uses Darwin on arm64 devices and Apple Silicon simulators. Kotlin uses KSP 2.3.12 or newer. Java modules can generate request builders with `annotationProcessor`.
+RxHttp uses Ktor 3.6.1. Android requires `minSdk` of at least 23 and `compileSdk` of at least 37 and uses Ktor's Android engine with platform TLS. JVM uses Apache5, and iOS uses Darwin on arm64 devices and Apple Silicon simulators. RxHttp brings in the default engines at runtime. If you build your own `HttpClient` and reference an engine explicitly, declare that engine in your module.
 
-### Gradle
+Use `mavenCentral()` in your Gradle dependency repositories. The examples use `4.0.0` to illustrate the coordinates. Choose a published version and use it for the runtime, compiler, and any RxHttp converter modules.
 
-Once the artifacts are available in your Maven repository, use the same version for the library and its processor.
+### Android or JVM Kotlin with Gradle
+
+Apply KSP 2.3.12 or newer.
 
 ```kotlin
 plugins {
     id("com.google.devtools.ksp") version "2.3.12"
 }
 
-val rxHttpVersion = "4.0.0-SNAPSHOT"
+val rxHttpVersion = "4.0.0"
 
 dependencies {
-    implementation("com.github.liujingxing.rxhttp:rxhttp:$rxHttpVersion")
-    ksp("com.github.liujingxing.rxhttp:rxhttp-compiler:$rxHttpVersion")
+    implementation("io.github.liujingxing:rxhttp:$rxHttpVersion")
+    ksp("io.github.liujingxing:rxhttp-compiler:$rxHttpVersion")
 }
 ```
 
-Java modules use `annotationProcessor(...)` in place of `ksp(...)` to generate request builders. Execute them from Kotlin coroutines. Use `@DefaultDomain` for relative URLs. Plain Maven projects use the [JVM artifact and processor setup](maven_dependency.md).
+### Kotlin Multiplatform with shared requests
 
-In a Kotlin Multiplatform project, put the runtime dependency in `commonMain` and add the processor to `kspCommonMainMetadata` once. Set `rxhttp_platform` to `common`, add `build/generated/ksp/metadata/commonMain/kotlin` to `commonMain`, and make target KSP and compile tasks depend on `kspCommonMainKotlinMetadata`. See the [complete shared consumer build](integration-tests/shared/build.gradle.kts).
+Apply KSP to the shared module. Add the runtime to `commonMain` and generate the shared API once.
+
+```kotlin
+val rxHttpVersion = "4.0.0"
+
+kotlin {
+    sourceSets {
+        commonMain {
+            kotlin.srcDir(layout.buildDirectory.dir("generated/ksp/metadata/commonMain/kotlin"))
+            dependencies {
+                implementation("io.github.liujingxing:rxhttp:$rxHttpVersion")
+            }
+        }
+    }
+}
+
+dependencies {
+    add("kspCommonMainMetadata", "io.github.liujingxing:rxhttp-compiler:$rxHttpVersion")
+}
+
+ksp {
+    arg("rxhttp_platform", "common")
+}
+```
+
+Make the target KSP and Kotlin compilation tasks depend on `kspCommonMainKotlinMetadata` so they compile the generated package. [Shared consumer build with target and task configuration](integration-tests/shared/build.gradle.kts)
+
+### Java request builders
+
+To generate request builders in a Java module, add `annotationProcessor("io.github.liujingxing:rxhttp-compiler:$rxHttpVersion")`. Execute the requests from Kotlin coroutines. Maven JVM projects use `io.github.liujingxing:rxhttp-jvm` and can put the compiler on javac's processor path. [Maven JVM setup](maven_dependency.md)
 
 ### Request options
 
@@ -77,11 +104,11 @@ In a Kotlin Multiplatform project, put the runtime dependency in `commonMain` an
 - `@DefaultDomain` supplies the base URL for relative requests. For Kotlin, annotate a public, top-level property with a backing field.
 - The generated package defaults to `rxhttp.wrapper.param`. Set the KSP option `rxhttp_package` or the javac option `-Arxhttp_package=...` when several modules generate wrappers.
 - Android and JVM use Gson by default. iOS JSON models use `@Serializable` or a registered kotlinx.serialization serializer.
-- Android and JVM can select a different converter. For example, add `converter-moshi` at the RxHttp version and configure `setConverter(MoshiConverter.create())`.
+- Android and JVM can select a different converter. For example, add `io.github.liujingxing:converter-moshi` at the RxHttp version and configure `setConverter(MoshiConverter.create())`.
 
 ### Upgrading from 3.x
 
-See the [3.5.2 → 4.0 migration guide (Chinese)](docs/migration-3.5.2-to-4.0.md) for API mappings, examples, and verification steps.
+RxHttp 3.x artifacts remain on JitPack. To move to 4.x, update the artifact coordinates and check the API mappings, examples, and verification steps. [JitPack for 3.x](https://jitpack.io/#liujingxing/rxhttp) · [3.5.2 → 4.0 migration guide (Chinese)](docs/migration-3.5.2-to-4.0.md)
 
 | Earlier API | Ktor version |
 | --- | --- |
@@ -104,6 +131,8 @@ On macOS with Android SDK 37 and Xcode, set `ANDROID_HOME` for the standalone co
 ./gradlew -p integration-tests :shared:jvmTest :shared:testAndroidHostTest :shared:compileKotlinIosArm64 :shared:iosSimulatorArm64Test
 ./gradlew -p integration-tests :java-consumer:compileJava -PrxhttpMavenPom
 ```
+
+For maintainer instructions, see [Publishing to Maven Central](docs/publishing.md).
 
 ## 3. Cancel a request
 

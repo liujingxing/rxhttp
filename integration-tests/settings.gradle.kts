@@ -12,13 +12,15 @@ pluginManagement {
     }
 }
 
+val rxhttpRepository = providers.gradleProperty("rxhttpRepository").getOrElse("../build/verification-repository")
+
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         exclusiveContent {
             forRepository {
                 maven {
-                    url = uri("../build/verification-repository")
+                    url = uri(settingsDir.resolve(rxhttpRepository))
                     if (providers.gradleProperty("rxhttpMavenPom").isPresent) {
                         metadataSources {
                             mavenPom()
@@ -27,7 +29,7 @@ dependencyResolutionManagement {
                     }
                 }
             }
-            filter { includeGroup("com.github.liujingxing.rxhttp") }
+            filter { includeGroup("io.github.liujingxing") }
         }
         google()
         mavenCentral()
