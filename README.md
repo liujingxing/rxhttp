@@ -15,372 +15,103 @@ English | [中文文档](https://github.com/liujingxing/rxhttp/blob/master/READM
 <!--https://uinotes-img.oss-cn-shanghai.aliyuncs.com/logo/origin-webp/321899153012164010.webp-->
 
 
-# A type-safe HTTP client for Android. Written based on OkHttp
+# A type-safe Ktor HTTP client for Android, JVM, and iOS
 
 
-![sequence_chart_en.jpg](https://p6-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/2e25f9c6aa694b57bd43871eff95cecd~tplv-k3u1fbpfcp-watermark.image)
+## Send a request
 
+In Kotlin, use Await for one result or Flow for a request that starts when collected.
 
-<table>
-  <tr>
-     <th align="center">Await</th>
-     <th align="center">Flow</th>
-     <th align="center">RxJava<br>(Kotlin)</th>
-     <th align="center">RxJava<br>(Java)</th>
-  </tr>
- 
- <tr>
- <td>
-  
-  ```java
-  //await return User
-  //tryAwait return User?
-  val user = RxHttp.get("/server/..")
-      .add("key", "value")
-      .toAwait<User>()
-      .await() 
-  
-  //or awaitResult return kotlin.Result<T>
-  RxHttp.get("/server/..")
-      .add("key", "value")
-      .toAwait<User>()  
-      .awaitResult { 
-          //Success
-      }.onFailure {  
-          //Failure
-      } 
-  ```
- </td>
-  
-   <td>
-  
-  ```java
-  RxHttp.get("/server/..")
-      .add("key", "value")
-      .toFlow<User>()  
-      .catch { 
-          //Failure
-      }.collect {  
-          //Success
-      }           
-  ```
- </td>
-    
-   <td>
-  
-  ```java
-  RxHttp.get("/server/..")
-      .add("key", "value")
-      .toObservable<User>()  
-      .subscribe({ 
-          //Success
-      }, {  
-          //Failure
-      })           
-  ```
- </td>
-    
-   <td>
-  
-  ```java
-  RxHttp.get("/server/..")
-      .add("key", "value")
-      .toObservable(User.class)  
-      .subscribe(user - > { 
-          //Success
-      }, throwable -> {  
-          //Failure
-      })           
-  ```
- </td>
-  
- </tr>
- 
- </table>
+```kotlin
+import rxhttp.toAwait
+import rxhttp.toFlow
+import rxhttp.wrapper.param.RxHttp
 
+suspend fun loadUser(): User = RxHttp.get("https://api.example.com/users/1")
+    .toAwait<User>()
+    .await()
 
+val users = RxHttp.get("https://api.example.com/users")
+    .toFlow<List<User>>()
+```
 
 ## 1、Feature
 
-- Support kotlin coroutines, RxJava2, RxJava3
+- Supports Kotlin coroutines with Await and Flow
 
 - Support Gson, Xml, ProtoBuf, FastJson and other third-party data parsing tools
 
-- Supports automatic closure of requests in FragmentActivity, Fragment, View, ViewModel, and any class
+- Cancels active requests when the calling coroutine is cancelled
 
 - Support global encryption and decryption, add common parameters and headers, network cache, all support a request set up separately
 
-## 2、usage
+## 2. Setup
 
-1、Adding dependencies and configurations
+The development build uses Ktor 3.6.1. Android supports API 23 and higher using Ktor's Android engine with platform TLS. JVM uses Apache5, and iOS uses Darwin on arm64 devices and Apple Silicon simulators. Kotlin uses KSP 2.3.12 or newer. Java modules can generate request builders with `annotationProcessor`.
 
-### Required
+### Gradle
 
-<details>
-<summary>1、Add jitpack to your build.gradle</summary>
- 
-```java
-allprojects {
-    repositories {
-        maven { url "https://jitpack.io" }
-    }
-}
-```
-</details>
-<details>
-<summary>2、Java 8 or higher</summary>
- 
-```java
-android {
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
-    }
-}
-```
-</details>
-<details open>
-<summary>3、Add RxHttp dependency</summary>
- 
+Once the artifacts are available in your Maven repository, use the same version for the library and its processor.
+
 ```kotlin
 plugins {
-    // kapt/ksp choose one
-    // id 'kotlin-kapt'
-    id 'com.google.devtools.ksp' version '2.3.12'
+    id("com.google.devtools.ksp") version "2.3.12"
 }
-    
+
+val rxHttpVersion = "4.0.0-SNAPSHOT"
+
 dependencies {
-    def rxhttp_version = '3.5.2'
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0'  
-    implementation "com.github.liujingxing.rxhttp:rxhttp:$rxhttp_version"
-    // ksp/kapt/annotationProcessor choose one
-    ksp "com.github.liujingxing.rxhttp:rxhttp-compiler:$rxhttp_version"
- }
-```
-
-When upgrading to the newer RxHttp compiler, also upgrade KSP to 2.3.12 or later.
-</details>
-
-### Optional
-
-### 1、Converter
-```kotlin
-implementation "com.github.liujingxing.rxhttp:converter-serialization:$rxhttp_version"
-implementation "com.github.liujingxing.rxhttp:converter-fastjson:$rxhttp_version"
-implementation "com.github.liujingxing.rxhttp:converter-jackson:$rxhttp_version"
-implementation "com.github.liujingxing.rxhttp:converter-moshi:$rxhttp_version"
-implementation "com.github.liujingxing.rxhttp:converter-protobuf:$rxhttp_version"
-implementation "com.github.liujingxing.rxhttp:converter-simplexml:$rxhttp_version"
-```
-
-### 2、RxJava
-<details open>
-<summary>RxHttp + RxJava3</summary>
- 
- ```java
-implementation 'io.reactivex.rxjava3:rxjava:3.1.6'
-implementation 'io.reactivex.rxjava3:rxandroid:3.0.2'
-implementation 'com.github.liujingxing.rxlife:rxlife-rxjava3:2.2.2' //RxJava3, Automatic close request
-```
- 
-</details>
-<details>
-<summary>RxHttp + RxJava2</summary>
- 
-```java
-implementation 'io.reactivex.rxjava2:rxjava:2.2.8'
-implementation 'io.reactivex.rxjava2:rxandroid:2.1.1'
-implementation 'com.github.liujingxing.rxlife:rxlife-rxjava2:2.2.2' //RxJava2, Automatic close request
-```
-</details>
-
-<details open>
-<summary>ksp passes the RxJava version</summary>
- 
-```java
-ksp {
-    arg("rxhttp_rxjava", "3.1.6")
-}
-```
- 
-</details>
-
-<details>
-<summary>Kapt passes the RxJava version</summary>
- 
-```java
-kapt {
-    arguments {
-        arg("rxhttp_rxjava", "3.1.6")
-    }
-}
-```
- 
-</details>
- 
-<details>
-<summary>javaCompileOptions passes the RxJava version</summary>
- 
-```java
-android {
-    defaultConfig {
-        javaCompileOptions {
-            annotationProcessorOptions {
-                arguments = [
-                    rxhttp_rxjava: '3.1.6', 
-                ]
-            }
-        }
-    }
-}
-```
- 
-</details>
-
-
-### 3、set RxHttp class package name
-
-<details open>
-<summary>ksp pass package name</summary>
- 
-```java
-ksp {
-     arg("rxhttp_package", "rxhttp.xxx")
-}
-```
-    
-<details>
-<summary>kapt pass package name</summary>
- 
-```java
-kapt {
-    arguments {
-       arg("rxhttp_package", "rxhttp.xxx") 
-    }
-}
-```
- 
-</details>
- 
-<details>
-<summary>javaCompileOptions pass package name</summary>
- 
-```java
-android {
-    defaultConfig {
-        javaCompileOptions {
-            annotationProcessorOptions {
-                arguments = [
-                    rxhttp_package: 'rxhttp.xxx'
-                ]
-            }
-        }
-    }
-}
-```
-</details>
-
-
-**Finally, rebuild the project, which is necessary**
-
-2、Initialize the SDK
-
-This step is optional
-
-```java
-RxHttpPlugins.init(OkHttpClient)  
-    .setDebug(boolean)  
-    .setOnParamAssembly(Consumer)
-    ....
-```
-
-3、Configuration BaseUrl
-
-This step is optional
-
-```java
-public class Url {
-
-    //Add the @defaultDomain annotation to BASE_URL
-    @DefaultDomain
-    public static BASE_URL = "https://..."
+    implementation("com.github.liujingxing.rxhttp:rxhttp:$rxHttpVersion")
+    ksp("com.github.liujingxing.rxhttp:rxhttp-compiler:$rxHttpVersion")
 }
 ```
 
-4、Perform the requested
+Java modules use `annotationProcessor(...)` in place of `ksp(...)` to generate request builders. Execute them from Kotlin coroutines. Use `@DefaultDomain` for relative URLs. Plain Maven projects use the [JVM artifact and processor setup](maven_dependency.md).
 
-```java
-// java
-RxHttp.get("/service/...")   //1、You can choose get,postFrom,postJson etc
-    .addQuery("key", "value")               //add query param
-    .addHeader("headerKey", "headerValue")  //add request header
-    .toObservable(Student.class)  //2、Use the toXxx method to determine the return value type, customizable
-    .subscribe(student -> {  //3、Subscribing observer
-        //Success callback，Default IO thread
-    }, throwable -> {
-        //Abnormal callback
-    });
+In a Kotlin Multiplatform project, put the runtime dependency in `commonMain` and add the processor to `kspCommonMainMetadata` once. Set `rxhttp_platform` to `common`, add `build/generated/ksp/metadata/commonMain/kotlin` to `commonMain`, and make target KSP and compile tasks depend on `kspCommonMainKotlinMetadata`. See the [complete shared consumer build](integration-tests/shared/build.gradle.kts).
 
-// kotlin 
-RxHttp.postForm("/service/...")          //post FormBody
-    .add("key", "value")                 //add param to body
-    .addQuery("key1", "value1")          //add query param
-    .addFile("file", File(".../1.png"))  //add file to body
-    .toObservable<Student>()           
-    .subscribe({ student ->       
-        //Default IO thread
-    }, { throwable ->
-        
-    })
+### Request options
 
-// kotlin coroutine
-val students = RxHttp.postJson("/service/...")  //1、post {application/json; charset=utf-8}
-    .toAwaitList<Student>()                          //2、Use the toXxx method to determine the return value type, customizable
-    .await()                                    //3、Get the return value, await is the suspend method
+- `RxHttpPlugins.init(HttpClient)` configures the global client. `setHttpClient(...)` and `@KtorClient` configure a client for specific requests.
+- Call `setDebug(debug, segmentPrint, indentSpaces)` on `RxHttpPlugins.init(client)` to log requests, responses, and exceptions. `segmentPrint` splits long Android logs, and `indentSpaces = -1` leaves JSON formatting as received. Text bodies have a bounded preview. Encoded bodies, binary bodies, and streamed uploads appear as summaries.
+- `@DefaultDomain` supplies the base URL for relative requests. For Kotlin, annotate a public, top-level property with a backing field.
+- The generated package defaults to `rxhttp.wrapper.param`. Set the KSP option `rxhttp_package` or the javac option `-Arxhttp_package=...` when several modules generate wrappers.
+- Android and JVM use Gson by default. iOS JSON models use `@Serializable` or a registered kotlinx.serialization serializer.
+- Android and JVM can select a different converter. For example, add `converter-moshi` at the RxHttp version and configure `setConverter(MoshiConverter.create())`.
+
+### Upgrading from 3.x
+
+See the [3.5.2 → 4.0 migration guide (Chinese)](docs/migration-3.5.2-to-4.0.md) for API mappings, examples, and verification steps.
+
+| Earlier API | Ktor version |
+| --- | --- |
+| `init(OkHttpClient)` and `@OkClient` | Use `init(HttpClient)` and `@KtorClient`. Configure interceptors and TLS through Ktor plugins and your engine. APIs that require the original OkHttp connection remain available in 3.x. |
+| `buildRequest()`, `newCall()` and `OkResponse.raw()` | `buildRequest()` returns Ktor's `HttpRequestBuilder`. `newCall()` returns a managed `RxHttpCall`. `OkResponse.raw()` returns Ktor's `HttpResponse`. |
+| Blocking Java requests | Run requests from Kotlin through Await, Flow, or `newCall().useResponse { ... }`. Java modules can still generate request builders. |
+| OkHttp request bodies, custom parsers, converters and download callbacks | Build requests with Ktor `OutgoingContent` and `PartData`. Custom Kotlin parsers implement `suspend fun onParse(response: HttpResponse)`, and download callbacks also receive `HttpResponse`. Request converters return `OutgoingContent`. |
+| Existing disk data | Use `LegacyCookieImporter.importCookies(directory, origins, destination)` for the application’s known hosts. Response caches start in a new directory. |
+| Independent write timeout and Darwin connect timeout | Use a request deadline or a timeout supported by the selected Ktor engine. |
+| Android API below 23 | Use RxHttp 3.x. The default Android engine in the Ktor version supports HTTP/1.1. |
+
+For a raw response, use Ktor's `bodyAsText()`, `bodyAsBytes()`, or `bodyAsChannel()`. Read a stream inside `newCall().useResponse { response -> ... }`. `toAwait<HttpResponse>().await()` buffers the body for reading after the call completes.
+
+### Verify locally
+
+On macOS with Android SDK 37 and Xcode, set `ANDROID_HOME` for the standalone consumer build. Stage artifacts from the source checkout, then test the shared consumer and compile the Java request-builder consumer.
+
+```sh
+./gradlew :rxhttp-annotation:publishAllPublicationsToVerificationRepository :rxhttp:publishAllPublicationsToVerificationRepository :rxhttp-compiler:publishReleasePublicationToVerificationRepository
+./gradlew -p integration-tests :shared:jvmTest :shared:testAndroidHostTest :shared:compileKotlinIosArm64 :shared:iosSimulatorArm64Test
+./gradlew -p integration-tests :java-consumer:compileJava -PrxhttpMavenPom
 ```
 
-## 3、Advanced usage
+## 3. Cancel a request
 
- 1、Close the request
-
-```java
-//In Rxjava2 , Automatic close request
-RxHttp.get("/service/...")
-    .toObservableString()
-    .as(RxLife.as(this))  //The Activity destroys and automatically closes the request
-    .subscribe(s -> {
-        //Default IO thread
-    }, throwable -> {
-
-    });
-
-//In Rxjava3 , Automatic close request
-RxHttp.get("/service/...")
-    .toObservableString()
-    .to(RxLife.to(this))  //The Activity destroys and automatically closes the request
-    .subscribe(s -> {
-        //Default IO thread
-    }, throwable -> {
-        
-    });
-
-
-//In RxJava2/RxJava3, close the request manually
-Disposable disposable = RxHttp.get("/service/...")
-    .toObservableString()
-    .subscribe(s -> {
-        //Default IO thread
-    }, throwable -> {
-        
-    });
-
-disposable.dispose(); //Close the request at the appropriate time
-```
+Cancel the coroutine that awaits, collects, or reads the response. Android applications can tie those coroutines to a lifecycle scope. To cancel a specific call, retain the `RxHttpCall` from `newCall()` and call `cancel()`. `RxHttpPlugins.cancelAll(tag)` cancels tagged requests started through `newCall()`, Await, or Flow.
 
 ## 4、ProGuard
 
-If you are using RxHttp v2.2.8 or above the shrinking and obfuscation rules are included automatically.
-Otherwise you must manually add the options in [rxhttp.pro](https://github.com/liujingxing/rxhttp/blob/master/rxhttp/src/main/resources/META-INF/proguard/rxhttp.pro).
+The Android artifact includes RxHttp consumer keep rules. Apply the keep rules required by your converter to your own DTOs.
 
 ## 5、Donations
 

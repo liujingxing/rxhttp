@@ -1,12 +1,19 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.android.legacy.kapt)
     alias(libs.plugins.ksp)
 }
 
 android {
     namespace = "com.example.httpsender"
     compileSdk = 37
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+        isCoreLibraryDesugaringEnabled = true
+    }
 
     defaultConfig {
         applicationId = "com.example.rxhttp"
@@ -50,22 +57,12 @@ android {
 
 kotlin {
     jvmToolchain(17)
-}
-
-ksp {
-    arg("rxhttp_rxjava", libs.versions.rxjava.get())
-//    arg("rxhttp_package", "rxhttp")
-}
-
-kapt {
-    includeCompileClasspath = false
-    arguments {
-        arg("rxhttp_rxjava", libs.versions.rxjava.get()) // 可传入 rxjava2、rxjava3 或具体版本号，如 3.1.1
-//        arg("rxhttp_package", "rxhttp") // 设置 RxHttp 相关类的包名，多 module 依赖时需要配置不同包名
-    }
+    compilerOptions.jvmTarget = JvmTarget.JVM_1_8
 }
 
 dependencies {
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
+    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.constraintlayout)
@@ -78,19 +75,9 @@ dependencies {
 
     implementation(projects.rxhttp)
     ksp(projects.rxhttpCompiler)
-//    kapt(projects.rxhttpCompiler)
-
-    implementation(libs.okhttp)
-    testImplementation(libs.mockwebserver)
 
 //    implementation(libs.rxhttp)
 //    ksp(libs.rxhttp.compiler)
-//    kapt(libs.rxhttp.compiler)
-
-    // 管理 RxJava 及生命周期，Activity/Fragment 销毁时自动关闭未完成的请求
-    implementation(libs.github.rxlife.rxjava3)
-    implementation(libs.rxandroid)
-    implementation(libs.rxjava)
 
 //    implementation(libs.rxhttp.converter.serialization)
 //    implementation(libs.rxhttp.converter.fastjson)
@@ -111,8 +98,4 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
     implementation(libs.utilcodex)
 
-    testImplementation(libs.kotlin.compile.testing.ksp)
-    testImplementation(libs.kotlinpoet)
-    testImplementation(libs.kotlinpoet.ksp)
-    testImplementation(projects.rxhttpCompiler)
 }

@@ -6,7 +6,8 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
-import okhttp3.HttpUrl;
+import io.ktor.http.Url;
+import io.ktor.http.URLUtilsKt;
 import rxhttp.wrapper.annotation.Param;
 import rxhttp.wrapper.entity.KeyValuePair;
 import rxhttp.wrapper.param.Method;
@@ -31,7 +32,7 @@ public class GetEncryptParam extends NoBodyParam {
     }
 
     @Override
-    public HttpUrl getHttpUrl() {
+    public Url getHttpUrl() {
         StringBuilder paramsBuilder = new StringBuilder(); //存储加密后的参数
         List<KeyValuePair> queryParam = getQueryParam();
         if (queryParam != null) {
@@ -43,7 +44,7 @@ public class GetEncryptParam extends NoBodyParam {
             }
         }
         String simpleUrl = getSimpleUrl();  //拿到请求Url
-        if (paramsBuilder.length() == 0) return HttpUrl.get(simpleUrl);
-        return HttpUrl.get(simpleUrl + "?" + paramsBuilder);  //将加密后的参数和url组拼成HttpUrl对象并返回
+        if (paramsBuilder.length() == 0) return super.getHttpUrl();
+        return URLUtilsKt.Url(simpleUrl + "?" + paramsBuilder);  //将加密后的参数和url组拼成HttpUrl对象并返回
     }
 }

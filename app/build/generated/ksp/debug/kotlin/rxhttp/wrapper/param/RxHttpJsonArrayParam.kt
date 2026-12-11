@@ -8,7 +8,6 @@ import rxhttp.wrapper.param.JsonArrayParam
 /**
  * Github
  * https://github.com/liujingxing/rxhttp
- * https://github.com/liujingxing/rxlife
  * https://github.com/liujingxing/rxhttp/wiki/FAQ
  * https://github.com/liujingxing/rxhttp/wiki/更新日志
  */
@@ -30,12 +29,12 @@ open class RxHttpJsonArrayParam(param: JsonArrayParam) : RxHttpAbstractBodyParam
      */
     fun addAll(jsonElement: String): RxHttpJsonArrayParam = apply { param.addAll(jsonElement) }
 
-    fun addAll(jsonArray: JsonArray): RxHttpJsonArrayParam = apply { param.addAll(jsonArray) }
+    fun addAll(jsonArray: JsonArray): RxHttpJsonArrayParam = apply { param.addAll(jsonArray.toString()) }
 
     /**
      * 将Json对象里面的key-value逐一取出，添加到Json数组中，成为单独的对象
      */
-    fun addAll(jsonObject: JsonObject): RxHttpJsonArrayParam = apply { param.addAll(jsonObject) }
+    fun addAll(jsonObject: JsonObject): RxHttpJsonArrayParam = apply { param.addAll(jsonObject.toString()) }
 
     fun addJsonElement(jsonElement: String): RxHttpJsonArrayParam = apply { param.addJsonElement(jsonElement) }
 

@@ -3,7 +3,7 @@
 [English](https://github.com/liujingxing/rxhttp/blob/master/README.md) | 中文文档
 
 [![](https://jitpack.io/v/liujingxing/rxhttp.svg)](https://jitpack.io/#liujingxing/rxhttp) 
-![](https://img.shields.io/badge/API-9+-blue.svg)
+![](https://img.shields.io/badge/API-23+-blue.svg)
 [![](https://img.shields.io/badge/change-更新日志-success.svg)](https://github.com/liujingxing/rxhttp/wiki/%E6%9B%B4%E6%96%B0%E6%97%A5%E5%BF%97)
 [![](https://img.shields.io/badge/FAQ-常见问题-success.svg)](https://github.com/liujingxing/rxhttp/wiki/FAQ)
 [![](https://img.shields.io/badge/掘金-@刘一刀-blue.svg)](https://juejin.cn/user/272334612601559/posts)
@@ -36,92 +36,28 @@
 
   ***7. 支持Get、Post、Put、Delete等任意请求方式，可自定义请求方式***
 
-  ***8. 支持在Activity/Fragment/View/ViewModel/任意类中，自动关闭请求***
+  ***8. 随发起请求的协程取消，支持按 tag 批量取消***
 
   ***9. 支持全局加解密、添加公共参数及头部、网络缓存，均支持对某个请求单独设置***
 
-# 2、请求三部曲
+# 2、请求示例
 
-![](https://p1-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/29bdab825c4f42c0983c58777f3af675~tplv-k3u1fbpfcp-watermark.image)
+Kotlin 中用 Await 获取一次结果，或在收集 Flow 时发起请求。
 
-***代码表示，
-[toObservableXxx、toAwaitXxx、toFlowXxx方法介绍点这里](https://github.com/liujingxing/rxhttp/wiki/RxJava%E3%80%81Await%E3%80%81Flow-%E5%AF%B9%E5%BA%94%E7%9A%84-asXxx%E3%80%81toXxx%E3%80%81toFlowXxx%E6%96%B9%E6%B3%95%E4%BB%8B%E7%BB%8D)***
+```kotlin
+import rxhttp.toAwait
+import rxhttp.toFlow
+import rxhttp.wrapper.param.RxHttp
 
-<table>
-  <tr>
-     <th align="center">Await</th>
-     <th align="center">Flow</th>
-     <th align="center">RxJava<br>(Kotlin)</th>
-     <th align="center">RxJava<br>(Java)</th>
-  </tr>
- 
- <tr>
- <td>
-  
-  ```java
-  //同步式写法
-  val user = RxHttp.get("/server/..")
-      .add("key", "value")
-      .toAwait<User>()
-      .await() //tryAwait return User?
-  
-  //回调式写法
-  RxHttp.get("/server/..")
-      .add("key", "value")
-      .toAwait<User>()  
-      .awaitResult { 
-          //成功回调   
-      }.onFailure {  
-          //异常回调  
-      } 
-  ```
- </td>
-  
-   <td>
-  
-  ```java
-  RxHttp.get("/server/..")
-      .add("key", "value")
-      .toFlow<User>()  
-      .catch { 
-          //异常回调   
-      }.collect {  
-          //成功回调  
-      }           
-  ```
- </td>
-    
-   <td>
-  
-  ```java
-  RxHttp.get("/server/..")
-      .add("key", "value")
-      .toObservable<User>()  
-      .subscribe({ 
-          //成功回调   
-      }, {  
-          //异常回调  
-      })           
-  ```
- </td>
-    
-   <td>
-  
-  ```java
-  RxHttp.get("/server/..")
-      .add("key", "value")
-      .toObservable(User.class)  
-      .subscribe(user - > { 
-          //成功回调   
-      }, throwable -> {  
-          //异常回调  
-      })           
-  ```
- </td>
-  
- </tr>
- 
- </table>
+suspend fun loadUser(): User = RxHttp.get("https://api.example.com/users/1")
+    .toAwait<User>()
+    .await()
+
+val users = RxHttp.get("https://api.example.com/users")
+    .toFlow<List<User>>()
+```
+
+取消等待结果、收集 Flow 或读取响应的协程即可取消请求。Android 可将协程绑定到生命周期。需要取消某次调用时，可保留 `newCall()` 返回的 `RxHttpCall` 并调用 `cancel()`。`RxHttpPlugins.cancelAll(tag)` 可批量取消通过 `newCall()`、Await 或 Flow 发出的带标签请求。
 
 ***RxHttp与Retrofit对比***
 
@@ -134,7 +70,6 @@
 | 扩展性| 高| 高|
 | 源码大小| 73k | 75k |
 | jar包大小| 210k  | 123k |
-| RxJava| RxJava  ❌<br>RxJava2✅<br>RxJava3✅| RxJava  ✅<br>RxJava2✅<br>RxJava3✅|
 | Kotlin协程| ✅ | ✅ |
 | Flow流| ✅ | ✅ |
 | Converter| Gson✅<br> Jackson✅<br> fastJson✅<br> Moshi✅<br> Protobuf✅<br> simplexml✅<br> kotlinx.serialization✅<br> 自定义✅<br> | Gson✅<br> Jackson✅<br> fastJson✅<br> Moshi✅<br> Protobuf✅<br> simplexml✅<br> kotlinx.serialization✅<br> 自定义✅<br> |
@@ -163,264 +98,72 @@ Flow文档：[RxHttp + Flow 三步搞定任意请求](https://juejin.cn/post/701
 
 Await文档：[RxHttp ，比Retrofit 更优雅的协程体验](https://juejin.im/post/5e77604fe51d4527066eb81a#heading-2)
 
-RxJava及核心Api介绍：[RxHttp 让你眼前一亮的Http请求框架](https://juejin.im/post/5ded221a518825125d14a1d4)
 
 wiki详细文档：https://github.com/liujingxing/rxhttp/wiki  (此文档会持续更新)
 
 ## [(RxHttp 3.0 更新指南，升级必看)](https://github.com/liujingxing/rxhttp/wiki/RxHttp-3.0-%E6%9B%B4%E6%96%B0%E6%8C%87%E5%8D%97%EF%BC%8C%E5%8D%87%E7%BA%A7%E5%BF%85%E7%9C%8B)
  
-自动关闭请求用到的RxLife类，详情请查看[RxLife库](https://github.com/liujingxing/rxlife)
 
 
 # 4、上手准备
 
-***1、RxHttp依赖有3种方式，选择其中一种就好，
-[ksp、kapt、annotationProcessor 如何选择点击这里](https://github.com/liujingxing/rxhttp/wiki/ksp%E3%80%81kapt%E3%80%81annotationProcessor-%E7%94%A8%E6%B3%95%E5%8F%8A%E5%8C%BA%E5%88%AB)***
+新版基于 Ktor 3.6.1。Android 最低支持 API 23，默认使用 Ktor 的 Android 引擎和系统 TLS。JVM 使用 Apache5，iOS 使用 Darwin，覆盖 arm64 真机和 Apple Silicon 模拟器。Kotlin 工程使用 KSP 2.3.12 或更高版本，Java 模块可用 `annotationProcessor` 生成请求构建器。
 
-***2、asXxx方法内部通过RxJava实现，如需使用，需额外依赖RxJava并告知RxHttp你依赖的Rxjava版本***
+## 4.1、添加依赖
 
-***3、RxHttp已适配`OkHttp 3.12.0 - v4.12.0`版本(4.3.0除外), 如需兼容21以下，请依赖`OkHttp 3.12.x`，该版本最低要求 API 9***
-
-***4、[Maven依赖点击这里](https://github.com/liujingxing/rxhttp/blob/master/maven_dependency.md)***
-
-## 4.1、必须
-
-<details open>
-<summary>annotationProcessor依赖</summary>
- 
-```gradle
-//1、项目的build.gradle文件
-allprojects {
-    repositories {
-        maven { url "https://jitpack.io" }
-    }
-}
-//2、java 8或更高
-android {
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
-    }
-}
-//3、添加依赖
-dependencies {
-    def rxhttp_version = '3.5.2'
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0'  
-    implementation "com.github.liujingxing.rxhttp:rxhttp:$rxhttp_version"
-    annotationProcessor "com.github.liujingxing.rxhttp:rxhttp-compiler:$rxhttp_version"
-}
-```
-
-</details>
-
-<details>
-<summary>kapt依赖</summary>
- 
-```gradle
-//1、项目的build.gradle文件
-allprojects {
-    repositories {
-        maven { url "https://jitpack.io" }
-    }
-}
-//2、java 8或更高
-android {
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
-    }
-}
-//3、添加插件及依赖
-plugins {
-    id 'kotlin-kapt'
-}
- 
-dependencies {
-    def rxhttp_version = '3.5.2'
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0'  
-    implementation "com.github.liujingxing.rxhttp:rxhttp:$rxhttp_version"
-    kapt "com.github.liujingxing.rxhttp:rxhttp-compiler:$rxhttp_version"
-}
-```
-
-</details>
-
-<details>
-<summary>ksp依赖</summary>
- 
-```gradle
-//1、项目的build.gradle文件
-allprojects {
-    repositories {
-        maven { url "https://jitpack.io" }
-    }
-}
-//2、java 8或更高，及配置sourceSets
-android {
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
-    }
-}
-//3、添加插件及依赖
-plugins {
-    id 'com.google.devtools.ksp' version '2.3.12'
-}
- 
-dependencies {
-    def rxhttp_version = '3.5.2'
-    implementation 'com.squareup.okhttp3:okhttp:4.12.0'  
-    implementation "com.github.liujingxing.rxhttp:rxhttp:$rxhttp_version"
-    ksp "com.github.liujingxing.rxhttp:rxhttp-compiler:$rxhttp_version"
-}
-```
-
-使用新版 RxHttp 编译器时，请同步将 KSP 升级至 2.3.12 或更高版本。
- 
-</details>
-
-
-
-
-## 4.2、可选
-
-### 4.2.1、配置RxJava
-
-如果你需要结合`toObservableXxx`方法发请求，就需要额外依赖`RxJava`，并且告知`rxhttp`你依赖的`RxJava`版本号
-
-- ***依赖RxJava，RxJava2/RxJava3选其一***
-
-```java
-//RxJava3 
-implementation 'io.reactivex.rxjava3:rxjava:3.1.6'
-implementation 'io.reactivex.rxjava3:rxandroid:3.0.2'
-implementation 'com.github.liujingxing.rxlife:rxlife-rxjava3:2.2.2' //管理RxJava3生命周期，页面销毁，关闭请求
-
-//RxJava2
-implementation 'io.reactivex.rxjava2:rxjava:2.2.8'
-implementation 'io.reactivex.rxjava2:rxandroid:2.1.1'
-implementation 'com.github.liujingxing.rxlife:rxlife-rxjava2:2.2.2' //管理RxJava2生命周期，页面销毁，关闭请求
-```
-
-- ***通过ksp/kapt/annotationProcessor,其中一种方式传递RxJava版本号***
-<details open>
-<summary>通过ksp传递RxJava版本</summary>
- 
-```java
-ksp {
-    arg("rxhttp_rxjava", "3.1.6")
-}
-```
- 
-</details>
-
-<details>
-<summary>通过kapt传递RxJava版本</summary>
- 
-```java
-kapt {
-    arguments {
-        arg("rxhttp_rxjava", "3.1.6")
-    }
-}
-```
- 
-</details>
- 
-<details>
-<summary>通过annotationProcessor传递RxJava版本</summary>
- 
-```java
-android {
-    defaultConfig {
-        javaCompileOptions {
-            annotationProcessorOptions {
-                arguments = [
-                    //使用asXxx方法时必须，传入你依赖的RxJava版本
-                    rxhttp_rxjava: '3.1.6', 
-                ]
-            }
-        }
-    }
-}
-```
- 
-</details>
-
-
-### 4.2.2、配置Converter
+在所用的 Maven 仓库发布产物后，为运行库和编译器指定同一版本。
 
 ```kotlin
-//非必须，根据自己需求选择 RxHttp默认内置了GsonConverter
-implementation "com.github.liujingxing.rxhttp:converter-serialization:$rxhttp_version"
-implementation "com.github.liujingxing.rxhttp:converter-fastjson:$rxhttp_version"
-implementation "com.github.liujingxing.rxhttp:converter-jackson:$rxhttp_version"
-implementation "com.github.liujingxing.rxhttp:converter-moshi:$rxhttp_version"
-implementation "com.github.liujingxing.rxhttp:converter-protobuf:$rxhttp_version"
-implementation "com.github.liujingxing.rxhttp:converter-simplexml:$rxhttp_version"
-```
+plugins {
+    id("com.google.devtools.ksp") version "2.3.12"
+}
 
-### 4.2.3、指定RxHttp相关类的存放目录
+val rxHttpVersion = "4.0.0-SNAPSHOT"
 
-如果你有多个module依赖`rxhttp-compiler`(不建议这么做，一般base module依赖就好)，则每个module下都会生成`RxHttp`类，且目录相同，在运行或打包时，就会出现RxHttp类冲突的问题，此时就需要你自定义RxHttp的存放目录，也就是RxHttp类的包名，`ksp/kapt/annotationProcessor`选择其中一种方式就好
-
-<details open>
-<summary>通过ksp指定RxHttp相关类包名</summary>
- 
-```java
-ksp {
-    arg("rxhttp_package", "rxhttp")  //指定RxHttp类包名，可随意指定 
+dependencies {
+    implementation("com.github.liujingxing.rxhttp:rxhttp:$rxHttpVersion")
+    ksp("com.github.liujingxing.rxhttp:rxhttp-compiler:$rxHttpVersion")
 }
 ```
- 
-</details>
 
-<details>
-<summary>通过kapt指定RxHttp相关类包名</summary>
- 
-```java
- 
-kapt {
-    arguments {
-        arg("rxhttp_package", "rxhttp")  //指定RxHttp类包名，可随意指定
-    }
-}
-```
- 
-</details>
- 
-<details>
-<summary>通过javaCompileOptions指定RxHttp相关类包名</summary>
- 
-```java
-android {
-    defaultConfig {
-        javaCompileOptions {
-            annotationProcessorOptions {
-                arguments = [
-                    rxhttp_package: 'rxhttp',  //指定RxHttp类包名，可随意指定
-                ]
-            }
-        }
-    }
-}
-```
-</details>
+Java 模块可使用 `annotationProcessor(...)` 生成请求构建器，再在 Kotlin 协程中执行请求。使用相对 URL 时，可通过 `@DefaultDomain` 配置默认域名。使用 Maven 的 JVM 工程请看 [Maven 依赖](maven_dependency.md)。
 
+KMP 工程将运行库加入 `commonMain`，将编译器加入 `kspCommonMainMetadata`，并设置 `rxhttp_platform=common`。将 `build/generated/ksp/metadata/commonMain/kotlin` 加入 `commonMain`，让各平台的 KSP 和编译任务依赖 `kspCommonMainKotlinMetadata`。可参考 [完整的共享模块配置](integration-tests/shared/build.gradle.kts)。
 
-最后，***rebuild一下(此步骤是必须的)*** ，就会自动生成RxHttp类
+## 4.2、配置请求
 
+- 用 `RxHttpPlugins.init(HttpClient)` 配置全局客户端，用 `setHttpClient(...)` 或 `@KtorClient` 为部分请求指定客户端。
+- 通过 `RxHttpPlugins.init(client).setDebug(debug, segmentPrint, indentSpaces)` 打印请求、响应和异常。`segmentPrint` 控制 Android 长日志分段，`indentSpaces = -1` 保留原有 JSON 格式。文本消息体只记录有限长度的预览，带内容编码的消息体、二进制消息体和流式上传只记录摘要。
+- `@DefaultDomain` 为相对 URL 提供默认域名。Kotlin 中可标注有 backing field 的公开顶层属性。
+- 默认生成包名为 `rxhttp.wrapper.param`。多个模块各自生成时，通过 KSP 的 `rxhttp_package` 或 javac 的 `-Arxhttp_package=...` 区分包名。
+- Android/JVM 默认使用 Gson，可直接解析现有 DTO。iOS 默认使用 kotlinx.serialization，实体可加 `@Serializable` 或注册序列化器。
+- Android/JVM 可选择其他转换器。例如添加同版本的 `converter-moshi`，通过 `setConverter(MoshiConverter.create())` 配置。
+
+## 4.3、从 3.x 升级
+
+完整差异、替换示例和验收步骤见 [3.5.2 → 4.0 迁移指南](docs/migration-3.5.2-to-4.0.md)。
+
+| 原有用法 | Ktor 版本 |
+| --- | --- |
+| `init(OkHttpClient)`、`@OkClient`、拦截器、TLS 配置 | 使用 `init(HttpClient)`、`@KtorClient` 以及 Ktor 插件和引擎配置。需要原生 OkHttp 连接或事件的代码继续使用 3.x。 |
+| `buildRequest()`、`newCall()` 和 `OkResponse.raw()` | `buildRequest()` 返回 Ktor 的 `HttpRequestBuilder`，`newCall()` 返回由 RxHttp 管理的 `RxHttpCall`，`OkResponse.raw()` 返回 Ktor 的 `HttpResponse`。 |
+| Java 同步请求 | 在 Kotlin 中使用 Await、Flow 或 `newCall().useResponse { ... }` 执行请求。Java 模块可继续生成请求构建器。 |
+| OkHttp 请求体、自定义解析器、转换器和下载回调 | 用 Ktor 的 `OutgoingContent` 和 `PartData` 构造请求。Kotlin 自定义解析器实现 `suspend fun onParse(response: HttpResponse)`，下载回调也接收 `HttpResponse`。请求转换器返回 `OutgoingContent`。 |
+| 旧磁盘数据 | 用 `LegacyCookieImporter.importCookies(directory, origins, destination)` 按应用指定的域名导入已有 Cookie。响应缓存使用新目录。 |
+| 独立写超时和 Darwin 连接超时 | 使用请求总时限或当前 Ktor 引擎提供的超时设置。 |
+| Android API 23 以下 | 继续使用 RxHttp 3.x。新版 Android 默认引擎支持 HTTP/1.1。 |
+
+处理原始响应时可使用 Ktor 的 `bodyAsText()`、`bodyAsBytes()` 或 `bodyAsChannel()`。在挂起调用 `newCall().useResponse { response -> ... }` 的代码块内读取流式响应。`toAwait<HttpResponse>().await()` 会缓冲响应体，返回后仍可读取。
+
+本地发布及验收命令见 [英文文档](README.md#verify-locally)。
 
 # 5、混淆
 
-- `RxHttp v2.2.8`及以上版本，无需添加任何混淆规则，将你自己的Bean类Keep下就好
-- `RxHttp v2.2.8`以下版本，将[RxHttp 混淆规则](https://github.com/liujingxing/rxhttp/wiki/关于混淆)，添加到自己项目中，并将你自己的Bean类Keep下
+Android 产物包含 RxHttp 的混淆规则。请按所用转换器的要求为自己的 DTO 添加保留规则。
 
 # 6、Demo演示
-<img src="https://github.com/liujingxing/rxhttp/blob/master/screen/demo.gif" width = "360" height = "640" />
 
-
-> 更多功能，请[下载apk](https://github.com/liujingxing/rxhttp/blob/master/screen/app-debug.apk)体验
+可构建并运行仓库中的 [Android 示例](app)，体验 Await、Flow 和文件传输。
 
 # 7、Donations
 如果它对你帮助很大，并且你很想支持库的后续开发和维护，那么你可以扫下方二维码随意打赏我，就当是请我喝杯咖啡或是啤酒，开源不易，感激不尽

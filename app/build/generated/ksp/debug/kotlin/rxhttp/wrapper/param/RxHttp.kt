@@ -8,135 +8,86 @@ import com.example.httpsender.`param`.PostEncryptFormParam
 import com.example.httpsender.`param`.PostEncryptJsonParam
 import com.example.httpsender.`param`.PostEncryptJsonParam1
 import com.example.httpsender.entity.Url.baseUrl
+import io.ktor.client.HttpClient
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.http.CacheControl
+import io.ktor.http.Headers
+import io.ktor.http.HeadersBuilder
 import java.lang.Class
-import java.util.concurrent.TimeUnit
 import kotlin.Any
 import kotlin.Boolean
+import kotlin.Deprecated
 import kotlin.Long
 import kotlin.String
 import kotlin.Suppress
 import kotlin.collections.List
 import kotlin.collections.Map
-import kotlin.jvm.JvmName
 import kotlin.jvm.JvmOverloads
 import kotlin.jvm.JvmStatic
-import okhttp3.CacheControl
-import okhttp3.Call
-import okhttp3.Headers
-import okhttp3.Headers.Builder
-import okhttp3.OkHttpClient
-import okhttp3.Request
+import kotlin.reflect.KClass
 import rxhttp.RxHttpPlugins
 import rxhttp.wrapper.cache.CacheMode
 import rxhttp.wrapper.cache.CacheStrategy
 import rxhttp.wrapper.callback.IConverter
-import rxhttp.wrapper.callback.OutputStreamFactory
-import rxhttp.wrapper.entity.DownloadOffSize
-import rxhttp.wrapper.intercept.CacheInterceptor
-import rxhttp.wrapper.intercept.LogInterceptor
-import rxhttp.wrapper.intercept.RangeInterceptor
-import rxhttp.wrapper.utils.LogUtil
+import rxhttp.wrapper.http.RxHttpCall
+import rxhttp.wrapper.utils.formatUrl
 
 /**
  * Github
  * https://github.com/liujingxing/rxhttp
- * https://github.com/liujingxing/rxlife
  * https://github.com/liujingxing/rxhttp/wiki/FAQ
  * https://github.com/liujingxing/rxhttp/wiki/更新日志
  */
 public open class RxHttp<P : Param<P>, R : RxHttp<P, R>> protected constructor(
     public val `param`: P,
 ) : BaseRxHttp() {
-    private var connectTimeoutMillis: Long = 0L
+    private var converter: IConverter? = null
 
-    private var readTimeoutMillis: Long = 0L
+    private var client: HttpClient? = null
 
-    private var writeTimeoutMillis: Long = 0L
+    public var request: HttpRequestBuilder? = null
 
-    private var converter: IConverter = RxHttpPlugins.getConverter()
-
-    private var okClient: OkHttpClient = RxHttpPlugins.getOkHttpClient()
-
-    public var request: Request? = null
-
-    @get:JvmName("getUrl")
     public val url: String
         get() {
             addDefaultDomainIfAbsent()
             return param.url
         }
 
-    @get:JvmName("getSimpleUrl")
     public val simpleUrl: String
         get() = param.simpleUrl
 
-    @get:JvmName("getHeaders")
     public val headers: Headers
         get() = param.headers
 
-    @get:JvmName("getHeadersBuilder")
-    public val headersBuilder: Headers.Builder
+    public val headersBuilder: HeadersBuilder
         get() = param.headersBuilder
 
-    @get:JvmName("getCacheStrategy")
     public val cacheStrategy: CacheStrategy
         get() = param.cacheStrategy
 
-    private var _okHttpClient: OkHttpClient? = null
-
-    @get:JvmName("getOkHttpClient")
-    public val okHttpClient: OkHttpClient
-        get() {
-            if (_okHttpClient != null) return _okHttpClient!!
-            val okClient = this.okClient
-            var builder: OkHttpClient.Builder? = null
-
-            if (LogUtil.isDebug()) {
-                val b = builder ?: okClient.newBuilder().also { builder = it }
-                b.addInterceptor(LogInterceptor(okClient))
-            }
-
-            if (connectTimeoutMillis != 0L) {
-                val b = builder ?: okClient.newBuilder().also { builder = it }
-                b.connectTimeout(connectTimeoutMillis, TimeUnit.MILLISECONDS)
-            }
-
-            if (readTimeoutMillis != 0L) {
-                val b = builder ?: okClient.newBuilder().also { builder = it }
-                b.readTimeout(readTimeoutMillis, TimeUnit.MILLISECONDS)
-            }
-
-            if (writeTimeoutMillis != 0L) {
-                val b = builder ?: okClient.newBuilder().also { builder = it }
-                b.writeTimeout(writeTimeoutMillis, TimeUnit.MILLISECONDS)
-            }
-
-            if (param.cacheMode != CacheMode.ONLY_NETWORK) {
-                val b = builder ?: okClient.newBuilder().also { builder = it }
-                b.addInterceptor(CacheInterceptor(cacheStrategy))
-            }
-
-            _okHttpClient = builder?.build() ?: okClient
-            return _okHttpClient!!
-        }
+    public val httpClient: HttpClient
+        get() = client ?: RxHttpPlugins.getHttpClient()
 
     public fun connectTimeout(connectTimeout: Long): R {
-        connectTimeoutMillis = connectTimeout
+        param.setConnectTimeoutMillis(connectTimeout)
         return self()
     }
 
     public fun readTimeout(readTimeout: Long): R {
-        readTimeoutMillis = readTimeout
+        param.setReadTimeoutMillis(readTimeout)
         return self()
     }
 
-    public fun writeTimeout(writeTimeout: Long): R {
-        writeTimeoutMillis = writeTimeout
+    public fun requestTimeout(requestTimeout: Long): R {
+        param.setRequestTimeoutMillis(requestTimeout)
         return self()
     }
+
+    @Deprecated("Configure independent write timeouts on the Ktor engine.")
+    public fun writeTimeout(writeTimeout: Long): R = throw UnsupportedOperationException("Configure the write timeout on the Ktor engine.")
 
     public fun setUrl(url: String): R {
-        param.url = url
+        param.setUrl(url)
         return self()
     }
 
@@ -303,9 +254,7 @@ public open class RxHttp<P : Param<P>, R : RxHttp<P, R>> protected constructor(
         endIndex: Long,
         connectLastProgress: Boolean,
     ): R {
-        param.setRangeHeader(startIndex, endIndex)
-        if (connectLastProgress && startIndex >= 0)
-            param.tag(DownloadOffSize::class.java, DownloadOffSize(startIndex))
+        param.setRangeHeader(startIndex, endIndex, connectLastProgress)
         return self()
     }
 
@@ -314,8 +263,8 @@ public open class RxHttp<P : Param<P>, R : RxHttp<P, R>> protected constructor(
         return self()
     }
 
-    public fun setHeadersBuilder(builder: Headers.Builder): R {
-        param.headersBuilder = builder
+    public fun setHeadersBuilder(builder: HeadersBuilder): R {
+        param.setHeadersBuilder(builder)
         return self()
     }
 
@@ -324,7 +273,7 @@ public open class RxHttp<P : Param<P>, R : RxHttp<P, R>> protected constructor(
      * 即是否回调[RxHttpPlugins.setOnParamAssembly]方法设置的接口, 默认为true
      */
     public fun setAssemblyEnabled(enabled: Boolean): R {
-        param.isAssemblyEnabled = enabled
+        param.setAssemblyEnabled(enabled)
         return self()
     }
 
@@ -333,26 +282,31 @@ public open class RxHttp<P : Param<P>, R : RxHttp<P, R>> protected constructor(
      * 即是否回调[RxHttpPlugins.setResultDecoder]方法设置的接口, 默认为true
      */
     public fun setDecoderEnabled(enabled: Boolean): R {
-        param.addHeader(Param.DATA_DECRYPT, enabled.toString())
+        param.setDecoderEnabled(enabled)
         return self()
     }
 
-    public fun isAssemblyEnabled(): Boolean = param.isAssemblyEnabled
+    public fun isAssemblyEnabled(): Boolean = param.isAssemblyEnabled()
 
-    public fun getHeader(key: String): String = param.getHeader(key)
+    public fun getHeader(key: String): String? = param.getHeader(key)
 
-    public fun tag(tag: Any): R {
+    public fun tag(tag: Any?): R {
         param.tag(tag)
         return self()
     }
 
-    public override fun <T> tag(type: Class<in T>, tag: T): R {
+    override fun <T : Any> tag(type: KClass<T>, tag: T?): R {
         param.tag(type, tag)
-        if (type === OutputStreamFactory::class.java) {
-            okClient = okClient.newBuilder()
-                .addInterceptor(RangeInterceptor())
-                .build()
-        }
+        return self()
+    }
+
+    public fun <T : Any> tag(type: Class<in T>, tag: T?): R {
+        param.tag(type.kotlin, tag)
+        return self()
+    }
+
+    public fun cacheControl(cacheControl: String): R {
+        param.cacheControl(cacheControl)
         return self()
     }
 
@@ -362,38 +316,33 @@ public open class RxHttp<P : Param<P>, R : RxHttp<P, R>> protected constructor(
     }
 
     public fun setCacheKey(cacheKey: String): R {
-        param.cacheKey = cacheKey
+        param.setCacheKey(cacheKey)
         return self()
     }
 
     public fun setCacheValidTime(cacheValidTime: Long): R {
-        param.cacheValidTime = cacheValidTime
+        param.setCacheValidTime(cacheValidTime)
         return self()
     }
 
     public fun setCacheMode(cacheMode: CacheMode): R {
-        param.cacheMode = cacheMode
+        param.setCacheMode(cacheMode)
         return self()
     }
 
-    public override fun newCall(): Call {
-        val request = buildRequest()
-        return okHttpClient.newCall(request)
-    }
+    override fun newCall(): RxHttpCall = RxHttpPlugins.newCall(buildRequest(), httpClient)
 
-    public fun buildRequest(): Request {
-        if (request == null) {
-            doOnStart()
-            request = param.buildRequest()
-        }
-        return request!!
+    public fun buildRequest(): HttpRequestBuilder {
+        request?.let { return it }
+        doOnStart()
+        return param.buildRequest().also { request = it }
     }
 
     /**
      * 请求开始前内部调用，用于添加默认域名等操作
      */
     private fun doOnStart() {
-        setConverterToParam(converter)
+        converter?.let { param.setConverter(it) }
         addDefaultDomainIfAbsent()
     }
 
@@ -406,19 +355,12 @@ public open class RxHttp<P : Param<P>, R : RxHttp<P, R>> protected constructor(
         return self()
     }
 
-    /**
-     * 给Param设置转换器，此方法会在请求发起前，被RxHttp内部调用
-     */
-    private fun setConverterToParam(converter: IConverter) {
-        param.tag(IConverter::class.java, converter)
-    }
-
-    public fun setOkClient(okClient: OkHttpClient): R {
-        this.okClient = okClient
+    public fun setHttpClient(httpClient: HttpClient): R {
+        client = httpClient
         return self()
     }
 
-    public fun setSimpleClient(): R = setOkClient(simpleClient)
+    public fun setSimpleClient(): R = setHttpClient(simpleClient)
 
     /**
      * 给Param设置默认域名(如果缺席的话)，此方法会在请求发起前，被RxHttp内部调用
@@ -431,7 +373,7 @@ public open class RxHttp<P : Param<P>, R : RxHttp<P, R>> protected constructor(
 
     public fun setDomainIfAbsent(domain: String): R {
         val newUrl = addDomainIfAbsent(param.simpleUrl, domain)
-        param.url = newUrl
+        param.setUrl(newUrl)
         return self()
     }
 
@@ -537,6 +479,6 @@ public open class RxHttp<P : Param<P>, R : RxHttp<P, R>> protected constructor(
         /**
          * Returns a formatted string using the specified format string and arguments.
          */
-        private fun format(url: String, vararg formatArgs: Any?): String = if(formatArgs.isEmpty()) url else String.format(url, *formatArgs)
+        private fun format(url: String, vararg formatArgs: Any?): String = formatUrl(url, *formatArgs)
     }
 }

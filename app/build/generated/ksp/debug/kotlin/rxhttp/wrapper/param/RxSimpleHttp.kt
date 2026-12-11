@@ -5,10 +5,9 @@ import kotlin.String
 import kotlin.jvm.JvmStatic
 
 /**
- * 本类由@Converter、@Domain、@OkClient注解中的className字段生成  类命名方式: Rx + {className字段值} + Http
+ * 本类由@Converter、@Domain、@KtorClient注解中的className字段生成  类命名方式: Rx + {className字段值} + Http
  * Github
  * https://github.com/liujingxing/rxhttp
- * https://github.com/liujingxing/rxlife
  * https://github.com/liujingxing/rxhttp/wiki/FAQ
  * https://github.com/liujingxing/rxhttp/wiki/更新日志
  */

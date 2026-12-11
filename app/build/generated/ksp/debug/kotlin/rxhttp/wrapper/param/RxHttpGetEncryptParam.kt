@@ -13,7 +13,6 @@ import kotlin.jvm.Throws
 /**
  * Github
  * https://github.com/liujingxing/rxhttp
- * https://github.com/liujingxing/rxlife
  */
 public class RxHttpGetEncryptParam : RxHttpNoBodyParam {
   public constructor(`param`: GetEncryptParam) : super(param)

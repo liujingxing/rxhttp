@@ -6,7 +6,6 @@ import rxhttp.wrapper.param.JsonParam
 /**
  * Github
  * https://github.com/liujingxing/rxhttp
- * https://github.com/liujingxing/rxlife
  * https://github.com/liujingxing/rxhttp/wiki/FAQ
  * https://github.com/liujingxing/rxhttp/wiki/更新日志
  */
@@ -23,12 +22,12 @@ open class RxHttpJsonParam(param: JsonParam) : RxHttpAbstractBodyParam<JsonParam
      * 将Json对象里面的key-value逐一取出，添加到另一个Json对象中，
      * 输入非Json对象将抛出[IllegalStateException]异常
      */
-    fun addAll(jsonObject: String): RxHttpJsonParam = apply { param.addAll(jsonObject) }
+    fun addAll(jsonObject: String): RxHttpJsonParam = apply { param.addAll(jsonObject.toString()) }
 
     /**
      * 将Json对象里面的key-value逐一取出，添加到另一个Json对象中
      */
-    fun addAll(jsonObject: JsonObject): RxHttpJsonParam = apply { param.addAll(jsonObject) }
+    fun addAll(jsonObject: JsonObject): RxHttpJsonParam = apply { param.addAll(jsonObject.toString()) }
 
     /**
      * 添加一个JsonElement对象(Json对象、json数组等)

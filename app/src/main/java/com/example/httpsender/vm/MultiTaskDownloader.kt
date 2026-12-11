@@ -1,15 +1,21 @@
 package com.example.httpsender.vm
 
-import android.annotation.SuppressLint
 import androidx.lifecycle.MutableLiveData
 import com.example.httpsender.Tip
 import com.example.httpsender.entity.DownloadTask
 import com.example.httpsender.utils.Preferences
-import okhttp3.internal.http2.StreamResetException
-import okio.ByteString.Companion.encodeUtf8
-import rxhttp.RxHttpPlugins
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import rxhttp.toDownloadFlow
 import rxhttp.wrapper.param.RxHttp
 import java.io.File
+import java.security.MessageDigest
 import java.util.*
 
 /**
@@ -34,7 +40,8 @@ object MultiTaskDownloader {
     @JvmStatic
     val allTask = ArrayList<DownloadTask>() //所有下载任务
     private val waitTask = LinkedList<DownloadTask>() //等待下载的任务
-    private val downloadingTask = LinkedList<DownloadTask>() //下载中的任务
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val downloadingTask = mutableMapOf<DownloadTask, Job>()
 
     //记录每个文件的总大小，key为文件url
     private val lengthMap = HashMap<String, Long>()
@@ -44,7 +51,7 @@ object MultiTaskDownloader {
         val allTaskList = allTask
         tasks.forEach {
             if (!allTaskList.contains(it)) {
-                val md5Key = it.url.encodeUtf8().md5().hex()
+                val md5Key = it.url.downloadPreferenceKey()
                 val length = Preferences.getValue(md5Key, -1L)
                 if (length != -1L) {
                     it.totalSize = length
@@ -76,9 +83,9 @@ object MultiTaskDownloader {
         }
     }
 
-    @SuppressLint("CheckResult")
     @JvmStatic
     fun download(task: DownloadTask) {
+        if (task in downloadingTask || task in waitTask) return
         if (downloadingTask.size >= MAX_TASK_COUNT) {
             //超过最大下载数，添加进等待队列
             task.state = WAITING
@@ -88,52 +95,44 @@ object MultiTaskDownloader {
         }
         task.state = DOWNLOADING
         updateTask(task)
-        downloadingTask.add(task)
-
-        //如果想使用Await或Flow下载，更改以下代码即可
-        RxHttp.get(task.url)
-            .tag(task.url) //记录tag，手动取消下载时用到
-            .toDownloadObservable(task.localPath, true)
-            .onMainProgress {
-                //下载进度回调,0-100，仅在进度有更新时才会回调
-                task.speed = it.speed
-                task.remainingTime = it.calculateRemainingTime()
-                task.progress = it.fraction        //当前进度 [0.0, 1.0]
-                task.currentSize = it.currentSize  //当前已下载的字节大小
-                task.totalSize = it.totalSize      //要下载的总字节大小
-                updateTask(task)
-                val key = task.url
-                val length = lengthMap[key]
-                if (length != task.totalSize) {
-                    //服务器返回的文件总大小与本地的不一致，则更新
-                    lengthMap[key] = task.totalSize
-                    saveTotalSize(lengthMap)
-                }
-            }
-            .doFinally {
-                updateTask(task)
-                //不管任务成功还是失败，如果还有在等待的任务，都开启下一个任务
-                downloadingTask.remove(task)
-                waitTask.poll()?.let { download(it) }
-            }
-            .subscribe({
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                RxHttp.get(task.url)
+                    .toDownloadFlow(task.localPath, true)
+                    .onProgress {
+                        task.speed = it.speed
+                        task.remainingTime = it.calculateRemainingTime()
+                        task.progress = it.fraction
+                        task.currentSize = it.currentSize
+                        task.totalSize = it.totalSize
+                        updateTask(task)
+                        if (it.totalSize >= 0L && lengthMap[task.url] != it.totalSize) {
+                            lengthMap[task.url] = it.totalSize
+                            saveTotalSize(lengthMap)
+                        }
+                    }.collect()
                 Tip.show("下载完成")
                 task.state = COMPLETED
-            }, {
-                //手动取消下载时，会收到StreamResetException异常，不做任何处理
-                if (it !is StreamResetException){
-                    Tip.show("下载失败")
-                    task.state = FAIL
-                }
-            })
-
+            } catch (canceled: CancellationException) {
+                throw canceled
+            } catch (_: Exception) {
+                Tip.show("下载失败")
+                task.state = FAIL
+            } finally {
+                downloadingTask.remove(task)
+                updateTask(task)
+                waitTask.poll()?.let(::download)
+            }
+        }
+        downloadingTask[task] = job
+        job.start()
     }
 
 
     private fun saveTotalSize(map: HashMap<String, Long>) {
         val editor = Preferences.getEditor()
         for ((key, value) in map) {
-            val md5Key = key.encodeUtf8().md5().hex()
+            val md5Key = key.downloadPreferenceKey()
             editor.putLong(md5Key, value)
         }
         editor.commit()
@@ -151,13 +150,9 @@ object MultiTaskDownloader {
             updateTask(task)
         }
 
-        iterator = downloadingTask.iterator()
-        while (iterator.hasNext()) {
-            val task = iterator.next()
-            iterator.remove()
-            RxHttpPlugins.cancelAll(task.url)
+        for ((task, job) in downloadingTask.toList()) {
             task.state = CANCEL
-            updateTask(task)
+            job.cancel()
         }
     }
 
@@ -172,12 +167,11 @@ object MultiTaskDownloader {
     //暂停下载
     @JvmStatic
     fun pauseTask(task: DownloadTask) {
-        //根据tag取消下载
-        RxHttpPlugins.cancelAll(task.url)
+        val job = downloadingTask[task] ?: return
         task.state = PAUSED
         task.speed = 0
         task.remainingTime = -1
-        updateTask(task)
+        job.cancel()
     }
 
     @JvmStatic
@@ -190,3 +184,6 @@ object MultiTaskDownloader {
         liveTask.value = task
     }
 }
+
+internal fun String.downloadPreferenceKey(): String =
+    MessageDigest.getInstance("MD5").digest(encodeToByteArray()).toHexString()

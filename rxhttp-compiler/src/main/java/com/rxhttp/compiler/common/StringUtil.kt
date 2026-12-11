@@ -1,5 +1,7 @@
 package com.rxhttp.compiler.common
 
+import com.rxhttp.compiler.commonSources
+
 import com.rxhttp.compiler.ksp.isVararg
 import com.squareup.kotlinpoet.ParameterSpec
 import com.squareup.kotlinpoet.TypeVariableName
@@ -25,7 +27,7 @@ fun List<TypeVariableName>.getTypeVariableString(): String {
 
 //返回 javaTypeOf<T>, javaTypeOf<K>等
 fun List<TypeVariableName>.getTypeOfString(): String =
-    joinToString { "javaTypeOf<${it.name}>()" }
+    joinToString { if (commonSources) "typeOf<${it.name}>()" else "javaTypeOf<${it.name}>()" }
 
 
 fun <T> Iterable<T>.joinToStringIndexed(

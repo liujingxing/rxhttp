@@ -1,10 +1,17 @@
 package com.rxhttp.compiler
 
-/**
- * User: ljx
- * Date: 2021/11/23
- * Time: 17:38
- */
-lateinit var rxHttpPackage: String  //RxHttp相关类的包名
+private val packageName = ThreadLocal.withInitial { defaultPackageName }
+private val ksp2 = ThreadLocal.withInitial { false }
+private val multiplatform = ThreadLocal.withInitial { false }
 
-var isKps2: Boolean = false
+var rxHttpPackage: String
+    get() = packageName.get()
+    set(value) = packageName.set(value)
+
+var isKps2: Boolean
+    get() = ksp2.get()
+    set(value) = ksp2.set(value)
+
+var commonSources: Boolean
+    get() = multiplatform.get()
+    set(value) = multiplatform.set(value)

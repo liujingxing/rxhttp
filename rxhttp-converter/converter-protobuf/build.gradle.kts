@@ -5,7 +5,6 @@ plugins {
 dependencies {
     implementation(fileTree("libs") { include("*.jar") })
     compileOnly(projects.rxhttp)
-    compileOnly(libs.okhttp)
     api(libs.protobuf.java)
 }
 

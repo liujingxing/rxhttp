@@ -2,63 +2,35 @@
 
 package rxhttp.wrapper.converter
 
+import io.ktor.http.ContentType
+import io.ktor.http.content.OutgoingContent
 import kotlinx.serialization.StringFormat
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
-import okhttp3.MediaType
-import okhttp3.RequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.ResponseBody
-import rxhttp.RxHttpPlugins
 import rxhttp.wrapper.callback.JsonConverter
-import rxhttp.wrapper.utils.JSONStringer
+import rxhttp.wrapper.utils.BuildUtil
 import java.lang.reflect.Type
 
 class SerializationConverter(
     private val format: StringFormat,
-    private val contentType: MediaType?,
-) : JsonConverter {
-
+    private val contentType: ContentType?,
+) : JvmConverter, JsonConverter {
     @Suppress("UNCHECKED_CAST")
-    override fun <T : Any> convert(
-        body: ResponseBody,
-        type: Type,
-        needDecodeResult: Boolean
-    ): T {
-        var json = body.string()
-        if (needDecodeResult) {
-            json = RxHttpPlugins.onResultDecoder(json)
-        }
-        if (type == String::class.java) {
-            return json as T
-        }
-        val serializer = format.serializersModule.serializer(type)
-        return format.decodeFromString(serializer, json) as T
-    }
+    override fun <T> convert(text: String, type: Type): T =
+        format.decodeFromString(format.serializersModule.serializer(type), text) as T
 
-    override fun <T : Any> convert(value: T): RequestBody {
-        val json = when (value) {
-            is Collection<*> -> {
-                JSONStringer().setSerializeCallback {
-                    val serializer = format.serializersModule.serializer(it.javaClass)
-                    format.encodeToString(serializer, it)
-                }.write(value).toString()
-            }
-            is Map<*, *> -> {
-                JSONStringer().setSerializeCallback {
-                    val serializer = format.serializersModule.serializer(it.javaClass)
-                    format.encodeToString(serializer, it)
-                }.write(value).toString()
-            }
-            else -> {
-                val serializer = format.serializersModule.serializer(value::class.java)
-                format.encodeToString(serializer, value)
-            }
+    override fun convert(value: Any): OutgoingContent {
+        if (format is Json) {
+            val body = KotlinxJsonConverter(format).convert(value) as OutgoingContent.ByteArrayContent
+            val bytes = body.bytes()
+            return BuildUtil.create(contentType, bytes, 0, bytes.size)
         }
-        return json.toRequestBody(contentType)
+        val serializer = format.serializersModule.serializer(value.javaClass)
+        return BuildUtil.create(contentType, format.encodeToString(serializer, value))
     }
 }
 
 @JvmOverloads
 @JvmName("create")
-fun StringFormat.asConverter(contentType: MediaType? = JsonConverter.MEDIA_TYPE) =
+fun StringFormat.asConverter(contentType: ContentType? = JsonConverter.MEDIA_TYPE) =
     SerializationConverter(this, contentType)

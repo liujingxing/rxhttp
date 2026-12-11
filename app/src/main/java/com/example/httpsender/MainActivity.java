@@ -23,7 +23,6 @@ import com.example.httpsender.databinding.MainActivityBinding;
 import com.example.httpsender.fragment.AwaitFragment;
 import com.example.httpsender.fragment.FlowFragment;
 import com.example.httpsender.fragment.MultiDownloadFragment;
-import com.example.httpsender.fragment.RxJavaFragment;
 import com.example.httpsender.view.ScaleTransitionPagerTitleView;
 
 import net.lucode.hackware.magicindicator.MagicIndicator;
@@ -62,16 +61,14 @@ public class MainActivity extends AppCompatActivity {
                 return insets;
             }
         });
-        mBinding.viewPager.setOffscreenPageLimit(4);
-        mDataList.add("RxJava");
         mDataList.add("Await");
         mDataList.add("Flow");
         mDataList.add("Multi Download");
         List<Fragment> fragments = new ArrayList<>();
-        fragments.add(new RxJavaFragment());
         fragments.add(new AwaitFragment());
         fragments.add(new FlowFragment());
         fragments.add(new MultiDownloadFragment());
+        mBinding.viewPager.setOffscreenPageLimit(fragments.size() - 1);
         mBinding.viewPager.setAdapter(new FragmentPageAdapter(getSupportFragmentManager(), fragments, mDataList));
         initMagicIndicator();
     }

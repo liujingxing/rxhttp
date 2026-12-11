@@ -3,11 +3,11 @@ package rxhttp.wrapper.param
 import android.content.Context
 import android.net.Uri
 import rxhttp.wrapper.entity.UriRequestBody
-import okhttp3.Headers
-import okhttp3.MediaType
-import okhttp3.MultipartBody
-import okhttp3.RequestBody
-import rxhttp.wrapper.OkHttpCompat
+import rxhttp.wrapper.utils.AndroidBodyUtil
+import io.ktor.http.Headers
+import io.ktor.http.ContentType
+import io.ktor.http.content.PartData
+import io.ktor.http.content.OutgoingContent
 import rxhttp.wrapper.entity.FileRequestBody
 import rxhttp.wrapper.entity.UpFile
 import rxhttp.wrapper.param.FormParam
@@ -19,7 +19,6 @@ import java.io.File
 /**
  * Github
  * https://github.com/liujingxing/rxhttp
- * https://github.com/liujingxing/rxlife
  * https://github.com/liujingxing/rxhttp/wiki/FAQ
  * https://github.com/liujingxing/rxhttp/wiki/更新日志
  */
@@ -40,12 +39,17 @@ open class RxHttpFormParam(param: FormParam) : RxHttpAbstractBodyParam<FormParam
 
     fun removeAllBody(key: String): RxHttpFormParam = apply { param.removeAllBody(key) }
 
-    fun set(key: String, value: Any?): RxHttpFormParam = apply { param[key] = value }
+    fun set(key: String, value: Any?): RxHttpFormParam = apply { param.set(key, value) }
 
     fun setEncoded(key: String, value: Any?): RxHttpFormParam = apply { param.setEncoded(key, value) }
 
-    fun addFile(key: String, filePath: String?): RxHttpFormParam =
-        if (filePath == null) this else addFile(key, File(filePath))
+    fun addFile(key: String, filePath: String?): RxHttpFormParam = apply {
+        if (filePath != null) {
+            val filename = filePath.substringAfterLast('/').substringAfterLast('\\')
+            addFormDataPart(key, filename, BuildUtil.fileBody(filePath, BuildUtil.getMediaType(filename)))
+        }
+    }
+
 
     @JvmOverloads
     fun addFile(key: String, file: File?, filename: String? = file?.name): RxHttpFormParam =
@@ -76,19 +80,20 @@ open class RxHttpFormParam(param: FormParam) : RxHttpAbstractBodyParam<FormParam
         addFormDataPart(upFile.key, upFile.filename, requestBody)
     }
 
+
     @JvmOverloads
     fun addPart(
         content: ByteArray,
-        contentType: MediaType? = null,
+        contentType: ContentType? = null,
         offset: Int = 0,
-        byteCount: Int = content.size
-    ): RxHttpFormParam = addPart(OkHttpCompat.create(contentType, content, offset, byteCount))
+        byteCount: Int = content.size - offset
+    ): RxHttpFormParam = addPart(BuildUtil.create(contentType, content, offset, byteCount))
     
     @JvmOverloads
     fun addPart(
         context: Context,
         uri: Uri,
-        contentType: MediaType? = BuildUtil.getMediaTypeByUri(context, uri)
+        contentType: ContentType? = AndroidBodyUtil.getMediaTypeByUri(context, uri)
     ): RxHttpFormParam = addPart(UriRequestBody(context, uri, 0, contentType))
 
     @JvmOverloads
@@ -96,7 +101,7 @@ open class RxHttpFormParam(param: FormParam) : RxHttpAbstractBodyParam<FormParam
         context: Context,
         key: String,
         uri: Uri,
-        contentType: MediaType? = BuildUtil.getMediaTypeByUri(context, uri)
+        contentType: ContentType? = AndroidBodyUtil.getMediaTypeByUri(context, uri)
     ): RxHttpFormParam = addPart(context, key, uri.displayName(context), uri, contentType)
 
     @JvmOverloads
@@ -105,7 +110,7 @@ open class RxHttpFormParam(param: FormParam) : RxHttpAbstractBodyParam<FormParam
         key: String,
         filename: String?,
         uri: Uri,
-        contentType: MediaType? = BuildUtil.getMediaTypeByUri(context, uri)
+        contentType: ContentType? = AndroidBodyUtil.getMediaTypeByUri(context, uri)
     ): RxHttpFormParam = addFormDataPart(key, filename, UriRequestBody(context, uri, 0, contentType))
 
     fun addParts(context: Context, uriMap: Map<String, Uri>): RxHttpFormParam = apply {
@@ -116,7 +121,7 @@ open class RxHttpFormParam(param: FormParam) : RxHttpAbstractBodyParam<FormParam
         uris.forEach { addPart(context, it) }
     }
 
-    fun addParts(context: Context, uris: List<Uri>, contentType: MediaType?): RxHttpFormParam = apply {
+    fun addParts(context: Context, uris: List<Uri>, contentType: ContentType?): RxHttpFormParam = apply {
         uris.forEach { addPart(context, it, contentType) }
     }
 
@@ -124,46 +129,46 @@ open class RxHttpFormParam(param: FormParam) : RxHttpAbstractBodyParam<FormParam
         uris.forEach { addPart(context, key, it) }
     }
 
-    fun addParts(context: Context, key: String, uris: List<Uri>, contentType: MediaType?): RxHttpFormParam = apply {
+    fun addParts(context: Context, key: String, uris: List<Uri>, contentType: ContentType?): RxHttpFormParam = apply {
         uris.forEach { addPart(context, key, it, contentType) }
     }
     
-    fun addPart(requestBody: RequestBody): RxHttpFormParam = addPart(OkHttpCompat.part(requestBody))
+    fun addPart(requestBody: OutgoingContent): RxHttpFormParam = addPart(BuildUtil.part(requestBody))
 
-    fun addPart(headers: Headers?, requestBody: RequestBody): RxHttpFormParam =
-        addPart(OkHttpCompat.part(headers, requestBody))
+    fun addPart(headers: Headers?, requestBody: OutgoingContent): RxHttpFormParam =
+        addPart(BuildUtil.part(headers, requestBody))
 
     fun addFormDataPart(
         key: String,
         fileName: String?,
-        requestBody: RequestBody
-    ): RxHttpFormParam = addPart(OkHttpCompat.part(key, fileName, requestBody))
+        requestBody: OutgoingContent
+    ): RxHttpFormParam = addPart(BuildUtil.part(key, fileName, requestBody))
 
-    fun addPart(key: String, requestBody: RequestBody): RxHttpFormParam = addFormDataPart(key, null, requestBody)
+    fun addPart(key: String, requestBody: OutgoingContent): RxHttpFormParam = addFormDataPart(key, null, requestBody)
     
-    fun addParts(partMap: Map<String, RequestBody>): RxHttpFormParam = apply {
+    fun addParts(partMap: Map<String, OutgoingContent>): RxHttpFormParam = apply {
         partMap.forEach { (key, value) -> addPart(key, value) } 
     }
 
-    fun addPart(part: MultipartBody.Part): RxHttpFormParam = apply { param.addPart(part) }
+    fun addPart(part: PartData): RxHttpFormParam = apply { param.addPart(part) }
     
-    fun addParts(parts: List<MultipartBody.Part>): RxHttpFormParam = apply { parts.forEach { addPart(it) } }
+    fun addParts(parts: List<PartData>): RxHttpFormParam = apply { parts.forEach { addPart(it) } }
 
     //Set content-type to multipart/form-data
-    fun setMultiForm(): RxHttpFormParam = setMultiType(MultipartBody.FORM)
+    fun setMultiForm(): RxHttpFormParam = setMultiType(ContentType("multipart", "form-data"))
 
     //Set content-type to multipart/mixed
-    fun setMultiMixed(): RxHttpFormParam = setMultiType(MultipartBody.MIXED)
+    fun setMultiMixed(): RxHttpFormParam = setMultiType(ContentType("multipart", "mixed"))
 
     //Set content-type to multipart/alternative
-    fun setMultiAlternative(): RxHttpFormParam = setMultiType(MultipartBody.ALTERNATIVE)
+    fun setMultiAlternative(): RxHttpFormParam = setMultiType(ContentType("multipart", "alternative"))
 
     //Set content-type to multipart/digest
-    fun setMultiDigest(): RxHttpFormParam = setMultiType(MultipartBody.DIGEST)
+    fun setMultiDigest(): RxHttpFormParam = setMultiType(ContentType("multipart", "digest"))
 
     //Set content-type to multipart/parallel
-    fun setMultiParallel(): RxHttpFormParam = setMultiType(MultipartBody.PARALLEL)
+    fun setMultiParallel(): RxHttpFormParam = setMultiType(ContentType("multipart", "parallel"))
 
     //Set the MIME type
-    fun setMultiType(multiType: MediaType?): RxHttpFormParam = apply { param.multiType = multiType }
+    fun setMultiType(multiType: ContentType?): RxHttpFormParam = apply { param.setMultiType(multiType) }
 }

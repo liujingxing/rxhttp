@@ -1,14 +1,18 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
-    `java-library`
+    alias(libs.plugins.kotlin.multiplatform)
+    `maven-publish`
 }
 
-dependencies {
-    implementation(fileTree("libs") { include("*.jar") })
+kotlin {
+    jvm {
+        compilerOptions.jvmTarget = JvmTarget.JVM_1_8
+    }
+    iosArm64()
+    iosSimulatorArm64()
 }
 
-val jdkVersion = providers.gradleProperty("jdk_version").get()
-
-java {
-    sourceCompatibility = JavaVersion.toVersion(jdkVersion)
-    targetCompatibility = JavaVersion.toVersion(jdkVersion)
+tasks.withType<JavaCompile>().configureEach {
+    options.release = 8
 }

@@ -1,7 +1,8 @@
 package com.rxhttp.compiler.ksp
 
+import com.rxhttp.compiler.commonSources
+
 import com.google.devtools.ksp.KspExperimental
-import com.google.devtools.ksp.getAnnotationsByType
 import com.google.devtools.ksp.processing.CodeGenerator
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.symbol.KSClassDeclaration
@@ -25,7 +26,7 @@ import com.squareup.kotlinpoet.ksp.toTypeVariableName
 import com.squareup.kotlinpoet.ksp.writeTo
 import rxhttp.wrapper.annotation.Converter
 import rxhttp.wrapper.annotation.Domain
-import rxhttp.wrapper.annotation.OkClient
+import rxhttp.wrapper.annotation.KtorClient
 import rxhttp.wrapper.annotation.Param
 
 /**
@@ -43,26 +44,27 @@ class RxHttpWrapper(private val logger: KSPLogger) {
     @KspExperimental
     fun add(ksClassDeclaration: KSClassDeclaration) {
         val annotation =
-            ksClassDeclaration.getAnnotationsByType(Param::class).firstOrNull() ?: return
-        val name: String = annotation.methodName
+            ksClassDeclaration.annotation(Param::class.java.name) ?: return
+        val name: String = annotation.stringArgument("methodName")
         elementMap[name] = ksClassDeclaration
         ksFiles.add(ksClassDeclaration.containingFile!!)
     }
 
     @KspExperimental
-    fun addOkClient(property: KSPropertyDeclaration) {
-        val okClient = property.getAnnotationsByType(OkClient::class).firstOrNull() ?: return
-        if (okClient.className.isEmpty()) return
-        var wrapper = classMap[okClient.className]
+    fun addKtorClient(property: KSPropertyDeclaration) {
+        val okClient = property.annotation(KtorClient::class.java.name) ?: return
+        val className = okClient.stringArgument("className")
+        if (className.isEmpty()) return
+        var wrapper = classMap[className]
         if (wrapper == null) {
             wrapper = Wrapper()
-            classMap[okClient.className] = wrapper
+            classMap[className] = wrapper
         }
         if (wrapper.okClientName != null) {
-            val msg = "@OkClient annotation className cannot be the same"
+            val msg = "@KtorClient annotation className cannot be the same"
             logger.error(msg, property)
         }
-        var name = okClient.name
+        var name = okClient.stringArgument("name")
         if (name.isBlank()) {
             name = property.simpleName.asString().firstLetterUpperCase()
         }
@@ -72,18 +74,19 @@ class RxHttpWrapper(private val logger: KSPLogger) {
 
     @KspExperimental
     fun addConverter(property: KSPropertyDeclaration) {
-        val converter = property.getAnnotationsByType(Converter::class).firstOrNull() ?: return
-        if (converter.className.isEmpty()) return
-        var wrapper = classMap[converter.className]
+        val converter = property.annotation(Converter::class.java.name) ?: return
+        val className = converter.stringArgument("className")
+        if (className.isEmpty()) return
+        var wrapper = classMap[className]
         if (wrapper == null) {
             wrapper = Wrapper()
-            classMap[converter.className] = wrapper
+            classMap[className] = wrapper
         }
         if (wrapper.converterName != null) {
             val msg = "@Converter annotation className cannot be the same"
             logger.error(msg, property)
         }
-        var name = converter.name
+        var name = converter.stringArgument("name")
         if (name.isBlank()) {
             name = property.simpleName.asString().firstLetterUpperCase()
         }
@@ -93,18 +96,19 @@ class RxHttpWrapper(private val logger: KSPLogger) {
 
     @KspExperimental
     fun addDomain(property: KSPropertyDeclaration) {
-        val domain = property.getAnnotationsByType(Domain::class).firstOrNull() ?: return
-        if (domain.className.isEmpty()) return
-        var wrapper = classMap[domain.className]
+        val domain = property.annotation(Domain::class.java.name) ?: return
+        val className = domain.stringArgument("className")
+        if (className.isEmpty()) return
+        var wrapper = classMap[className]
         if (wrapper == null) {
             wrapper = Wrapper()
-            classMap[domain.className] = wrapper
+            classMap[className] = wrapper
         }
         if (wrapper.domainName != null) {
             val msg = "@Domain annotation className cannot be the same"
             logger.error(msg, property)
         }
-        var name = domain.name
+        var name = domain.stringArgument("name")
         if (name.isBlank()) {
             name = property.simpleName.asString().firstLetterUpperCase()
         }
@@ -147,10 +151,9 @@ class RxHttpWrapper(private val logger: KSPLogger) {
             val rxHttpBuilder = TypeSpec.objectBuilder("Rx${className}Http")
                 .addKdoc(
                     """
-                    本类由@Converter、@Domain、@OkClient注解中的className字段生成  类命名方式: Rx + {className字段值} + Http
+                    本类由@Converter、@Domain、@KtorClient注解中的className字段生成  类命名方式: Rx + {className字段值} + Http
                     Github
                     https://github.com/liujingxing/rxhttp
-                    https://github.com/liujingxing/rxlife
                     https://github.com/liujingxing/rxhttp/wiki/FAQ
                     https://github.com/liujingxing/rxhttp/wiki/更新日志
                 """.trimIndent()
@@ -190,7 +193,7 @@ class RxHttpWrapper(private val logger: KSPLogger) {
         funMap.forEach { (key, value) ->
             val returnType = rxhttpKClass.peerClass(value)
             FunSpec.builder(key)
-                .jvmStatic()
+                .apply { if (!commonSources) jvmStatic() }
                 .addParameter("url", STRING)
                 .addParameter("formatArgs", ANY, true, KModifier.VARARG)
                 .addStatement("return RxHttp.${key}(url, *formatArgs).wrapper()")
@@ -227,7 +230,7 @@ class RxHttpWrapper(private val logger: KSPLogger) {
                 val postfix = ").wrapper()"
                 val funBody = parameterSpecs.toParamNames(prefix, postfix)
                 FunSpec.builder(key)
-                    .jvmStatic()
+                    .apply { if (!commonSources) jvmStatic() }
                     .addParameters(parameterSpecs)
                     .addTypeVariables(rxHttpTypeNames)
                     .addStatement(funBody)

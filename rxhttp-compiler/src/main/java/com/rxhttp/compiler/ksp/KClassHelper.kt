@@ -4,6 +4,7 @@ import com.google.devtools.ksp.processing.CodeGenerator
 import com.google.devtools.ksp.processing.Dependencies
 import com.google.devtools.ksp.symbol.KSFile
 import com.rxhttp.compiler.rxHttpPackage
+import com.rxhttp.compiler.commonSources
 
 
 /**
@@ -16,6 +17,9 @@ class KClassHelper(
 ) {
 
     private fun isAndroid(s: String) = if (isAndroidPlatform) s else ""
+    private fun isJvm(s: String) = if (!commonSources) s else ""
+    private val jsonPackage get() = if (commonSources) "kotlinx.serialization.json" else "com.google.gson"
+    private val jvmOverloads get() = isJvm("@JvmOverloads")
 
     fun generatorStaticClass(codeGenerator: CodeGenerator) {
         generatorRxHttpAbstractBodyParam(codeGenerator)
@@ -37,7 +41,6 @@ class KClassHelper(
                 /**
                  * Github
                  * https://github.com/liujingxing/rxhttp
-                 * https://github.com/liujingxing/rxlife
                  * https://github.com/liujingxing/rxhttp/wiki/FAQ
                  * https://github.com/liujingxing/rxhttp/wiki/更新日志
                  */
@@ -61,13 +64,12 @@ class KClassHelper(
             /**
              * Github
              * https://github.com/liujingxing/rxhttp
-             * https://github.com/liujingxing/rxlife
              * https://github.com/liujingxing/rxhttp/wiki/FAQ
              * https://github.com/liujingxing/rxhttp/wiki/更新日志
              */
             open class RxHttpNoBodyParam(param: NoBodyParam) : RxHttp<NoBodyParam, RxHttpNoBodyParam>(param) {
             
-                @JvmOverloads
+                ${jvmOverloads}
                 fun add(key: String, value: Any?, add: Boolean = true): RxHttpNoBodyParam = apply {
                     if (add) addQuery(key, value)
                 }
@@ -92,54 +94,56 @@ class KClassHelper(
             import android.content.Context
             import android.net.Uri
             import rxhttp.wrapper.entity.UriRequestBody
+            import rxhttp.wrapper.utils.AndroidBodyUtil
             """)}
-            import okhttp3.MediaType
-            import okhttp3.RequestBody
-            import okio.ByteString
+            import io.ktor.http.ContentType
+            import io.ktor.http.content.OutgoingContent
+            import kotlinx.io.bytestring.ByteString
             import rxhttp.wrapper.param.BodyParam
-            import rxhttp.wrapper.OkHttpCompat
-            import rxhttp.wrapper.entity.FileRequestBody
+            ${isJvm("import rxhttp.wrapper.entity.FileRequestBody")}
             import rxhttp.wrapper.utils.BuildUtil
-            import java.io.File
+            ${isJvm("import java.io.File")}
 
             /**
              * Github
              * https://github.com/liujingxing/rxhttp
-             * https://github.com/liujingxing/rxlife
              */
             open class RxHttpBodyParam(param: BodyParam) : RxHttpAbstractBodyParam<BodyParam, RxHttpBodyParam>(param) {
 
-                fun setBody(content: String, contentType: MediaType? = null): RxHttpBodyParam =
-                    setBody(OkHttpCompat.create(contentType, content))
+                fun setBody(content: String, contentType: ContentType? = null): RxHttpBodyParam =
+                    setBody(BuildUtil.create(contentType, content))
 
-                fun setBody(content: ByteString, contentType: MediaType? = null): RxHttpBodyParam =
-                    setBody(OkHttpCompat.create(contentType, content))
+                ${jvmOverloads}
+                fun setBody(content: ByteString, contentType: ContentType? = null): RxHttpBodyParam =
+                    setBody(BuildUtil.create(contentType, content))
 
-                @JvmOverloads
+                ${jvmOverloads}
                 fun setBody(
                     content: ByteArray,
-                    contentType: MediaType? = null,
+                    contentType: ContentType? = null,
                     offset: Int = 0,
-                    byteCount: Int = content.size,
-                ): RxHttpBodyParam = setBody(OkHttpCompat.create(contentType, content, offset, byteCount))
+                    byteCount: Int = content.size - offset,
+                ): RxHttpBodyParam = setBody(BuildUtil.create(contentType, content, offset, byteCount))
 
+                ${isJvm("""
                 @JvmOverloads
                 fun setBody(
                     file: File,
-                    contentType: MediaType? = BuildUtil.getMediaType(file.name),
+                    contentType: ContentType? = BuildUtil.getMediaType(file.name),
                 ): RxHttpBodyParam = setBody(FileRequestBody(file, 0, contentType))
+                """)}
                 ${isAndroid("""
-                @JvmOverloads
+                ${jvmOverloads}
                 fun setBody(
                     context: Context,
                     uri: Uri,
-                    contentType: MediaType? = BuildUtil.getMediaTypeByUri(context, uri),
+                    contentType: ContentType? = AndroidBodyUtil.getMediaTypeByUri(context, uri),
                 ): RxHttpBodyParam = setBody(UriRequestBody(context, uri, 0, contentType))
                 """)}
                 //Content-Type: application/json; charset=utf-8
                 fun setBody(any: Any): RxHttpBodyParam = apply { param.setBody(any) }
 
-                fun setBody(requestBody: RequestBody): RxHttpBodyParam = apply { param.setBody(requestBody) }
+                fun setBody(requestBody: OutgoingContent): RxHttpBodyParam = apply { param.setBody(requestBody) }
             }
 
         """.trimIndent()
@@ -154,29 +158,28 @@ class KClassHelper(
             ${isAndroid("import android.content.Context")}
             ${isAndroid("import android.net.Uri")}
             ${isAndroid("import rxhttp.wrapper.entity.UriRequestBody")}
-            import okhttp3.Headers
-            import okhttp3.MediaType
-            import okhttp3.MultipartBody
-            import okhttp3.RequestBody
-            import rxhttp.wrapper.OkHttpCompat
-            import rxhttp.wrapper.entity.FileRequestBody
-            import rxhttp.wrapper.entity.UpFile
+            ${isAndroid("import rxhttp.wrapper.utils.AndroidBodyUtil")}
+            import io.ktor.http.Headers
+            import io.ktor.http.ContentType
+            import io.ktor.http.content.PartData
+            import io.ktor.http.content.OutgoingContent
+            ${isJvm("import rxhttp.wrapper.entity.FileRequestBody")}
+            ${isJvm("import rxhttp.wrapper.entity.UpFile")}
             import rxhttp.wrapper.param.FormParam
             import rxhttp.wrapper.utils.BuildUtil
-            import rxhttp.wrapper.utils.displayName
-            import java.io.File
+            ${isAndroid("import rxhttp.wrapper.utils.displayName")}
+            ${isJvm("import java.io.File")}
 
 
             /**
              * Github
              * https://github.com/liujingxing/rxhttp
-             * https://github.com/liujingxing/rxlife
              * https://github.com/liujingxing/rxhttp/wiki/FAQ
              * https://github.com/liujingxing/rxhttp/wiki/更新日志
              */
             open class RxHttpFormParam(param: FormParam) : RxHttpAbstractBodyParam<FormParam, RxHttpFormParam>(param) {
                 
-                @JvmOverloads
+                ${jvmOverloads}
                 fun add(key: String, value: Any?, add: Boolean = true): RxHttpFormParam = apply {
                     if (add) param.add(key, value)
                 }    
@@ -191,14 +194,19 @@ class KClassHelper(
 
                 fun removeAllBody(key: String): RxHttpFormParam = apply { param.removeAllBody(key) }
 
-                fun set(key: String, value: Any?): RxHttpFormParam = apply { param[key] = value }
+                fun set(key: String, value: Any?): RxHttpFormParam = apply { param.set(key, value) }
 
                 fun setEncoded(key: String, value: Any?): RxHttpFormParam = apply { param.setEncoded(key, value) }
 
-                fun addFile(key: String, filePath: String?): RxHttpFormParam =
-                    if (filePath == null) this else addFile(key, File(filePath))
+                fun addFile(key: String, filePath: String?): RxHttpFormParam = apply {
+                    if (filePath != null) {
+                        val filename = filePath.substringAfterLast('/').substringAfterLast('\\')
+                        addFormDataPart(key, filename, BuildUtil.fileBody(filePath, BuildUtil.getMediaType(filename)))
+                    }
+                }
 
-                @JvmOverloads
+                ${isJvm("""
+                ${jvmOverloads}
                 fun addFile(key: String, file: File?, filename: String? = file?.name): RxHttpFormParam =
                     if (file == null) this else addFile(UpFile(key, file, filename))
 
@@ -226,37 +234,38 @@ class KClassHelper(
                     val requestBody = FileRequestBody(upFile.file, upFile.skipSize, BuildUtil.getMediaType(upFile.filename))
                     addFormDataPart(upFile.key, upFile.filename, requestBody)
                 }
+                """)}
 
-                @JvmOverloads
+                ${jvmOverloads}
                 fun addPart(
                     content: ByteArray,
-                    contentType: MediaType? = null,
+                    contentType: ContentType? = null,
                     offset: Int = 0,
-                    byteCount: Int = content.size
-                ): RxHttpFormParam = addPart(OkHttpCompat.create(contentType, content, offset, byteCount))
+                    byteCount: Int = content.size - offset
+                ): RxHttpFormParam = addPart(BuildUtil.create(contentType, content, offset, byteCount))
                 ${isAndroid("""
-                @JvmOverloads
+                ${jvmOverloads}
                 fun addPart(
                     context: Context,
                     uri: Uri,
-                    contentType: MediaType? = BuildUtil.getMediaTypeByUri(context, uri)
+                    contentType: ContentType? = AndroidBodyUtil.getMediaTypeByUri(context, uri)
                 ): RxHttpFormParam = addPart(UriRequestBody(context, uri, 0, contentType))
 
-                @JvmOverloads
+                ${jvmOverloads}
                 fun addPart(
                     context: Context,
                     key: String,
                     uri: Uri,
-                    contentType: MediaType? = BuildUtil.getMediaTypeByUri(context, uri)
+                    contentType: ContentType? = AndroidBodyUtil.getMediaTypeByUri(context, uri)
                 ): RxHttpFormParam = addPart(context, key, uri.displayName(context), uri, contentType)
 
-                @JvmOverloads
+                ${jvmOverloads}
                 fun addPart(
                     context: Context,
                     key: String,
                     filename: String?,
                     uri: Uri,
-                    contentType: MediaType? = BuildUtil.getMediaTypeByUri(context, uri)
+                    contentType: ContentType? = AndroidBodyUtil.getMediaTypeByUri(context, uri)
                 ): RxHttpFormParam = addFormDataPart(key, filename, UriRequestBody(context, uri, 0, contentType))
 
                 fun addParts(context: Context, uriMap: Map<String, Uri>): RxHttpFormParam = apply {
@@ -267,7 +276,7 @@ class KClassHelper(
                     uris.forEach { addPart(context, it) }
                 }
 
-                fun addParts(context: Context, uris: List<Uri>, contentType: MediaType?): RxHttpFormParam = apply {
+                fun addParts(context: Context, uris: List<Uri>, contentType: ContentType?): RxHttpFormParam = apply {
                     uris.forEach { addPart(context, it, contentType) }
                 }
 
@@ -275,48 +284,48 @@ class KClassHelper(
                     uris.forEach { addPart(context, key, it) }
                 }
 
-                fun addParts(context: Context, key: String, uris: List<Uri>, contentType: MediaType?): RxHttpFormParam = apply {
+                fun addParts(context: Context, key: String, uris: List<Uri>, contentType: ContentType?): RxHttpFormParam = apply {
                     uris.forEach { addPart(context, key, it, contentType) }
                 }
                 """)}
-                fun addPart(requestBody: RequestBody): RxHttpFormParam = addPart(OkHttpCompat.part(requestBody))
+                fun addPart(requestBody: OutgoingContent): RxHttpFormParam = addPart(BuildUtil.part(requestBody))
 
-                fun addPart(headers: Headers?, requestBody: RequestBody): RxHttpFormParam =
-                    addPart(OkHttpCompat.part(headers, requestBody))
+                fun addPart(headers: Headers?, requestBody: OutgoingContent): RxHttpFormParam =
+                    addPart(BuildUtil.part(headers, requestBody))
 
                 fun addFormDataPart(
                     key: String,
                     fileName: String?,
-                    requestBody: RequestBody
-                ): RxHttpFormParam = addPart(OkHttpCompat.part(key, fileName, requestBody))
+                    requestBody: OutgoingContent
+                ): RxHttpFormParam = addPart(BuildUtil.part(key, fileName, requestBody))
 
-                fun addPart(key: String, requestBody: RequestBody): RxHttpFormParam = addFormDataPart(key, null, requestBody)
+                fun addPart(key: String, requestBody: OutgoingContent): RxHttpFormParam = addFormDataPart(key, null, requestBody)
                 
-                fun addParts(partMap: Map<String, RequestBody>): RxHttpFormParam = apply {
+                fun addParts(partMap: Map<String, OutgoingContent>): RxHttpFormParam = apply {
                     partMap.forEach { (key, value) -> addPart(key, value) } 
                 }
 
-                fun addPart(part: MultipartBody.Part): RxHttpFormParam = apply { param.addPart(part) }
+                fun addPart(part: PartData): RxHttpFormParam = apply { param.addPart(part) }
                 
-                fun addParts(parts: List<MultipartBody.Part>): RxHttpFormParam = apply { parts.forEach { addPart(it) } }
+                fun addParts(parts: List<PartData>): RxHttpFormParam = apply { parts.forEach { addPart(it) } }
 
                 //Set content-type to multipart/form-data
-                fun setMultiForm(): RxHttpFormParam = setMultiType(MultipartBody.FORM)
+                fun setMultiForm(): RxHttpFormParam = setMultiType(ContentType("multipart", "form-data"))
 
                 //Set content-type to multipart/mixed
-                fun setMultiMixed(): RxHttpFormParam = setMultiType(MultipartBody.MIXED)
+                fun setMultiMixed(): RxHttpFormParam = setMultiType(ContentType("multipart", "mixed"))
 
                 //Set content-type to multipart/alternative
-                fun setMultiAlternative(): RxHttpFormParam = setMultiType(MultipartBody.ALTERNATIVE)
+                fun setMultiAlternative(): RxHttpFormParam = setMultiType(ContentType("multipart", "alternative"))
 
                 //Set content-type to multipart/digest
-                fun setMultiDigest(): RxHttpFormParam = setMultiType(MultipartBody.DIGEST)
+                fun setMultiDigest(): RxHttpFormParam = setMultiType(ContentType("multipart", "digest"))
 
                 //Set content-type to multipart/parallel
-                fun setMultiParallel(): RxHttpFormParam = setMultiType(MultipartBody.PARALLEL)
+                fun setMultiParallel(): RxHttpFormParam = setMultiType(ContentType("multipart", "parallel"))
 
                 //Set the MIME type
-                fun setMultiType(multiType: MediaType?): RxHttpFormParam = apply { param.multiType = multiType }
+                fun setMultiType(multiType: ContentType?): RxHttpFormParam = apply { param.setMultiType(multiType) }
             }
 
         """.trimIndent()
@@ -328,19 +337,18 @@ class KClassHelper(
             codeGenerator, "RxHttpJsonParam", """
             package $rxHttpPackage
 
-            import com.google.gson.JsonObject
+            import $jsonPackage.JsonObject
             
             import rxhttp.wrapper.param.JsonParam
             /**
              * Github
              * https://github.com/liujingxing/rxhttp
-             * https://github.com/liujingxing/rxlife
              * https://github.com/liujingxing/rxhttp/wiki/FAQ
              * https://github.com/liujingxing/rxhttp/wiki/更新日志
              */
             open class RxHttpJsonParam(param: JsonParam) : RxHttpAbstractBodyParam<JsonParam, RxHttpJsonParam>(param) {
             
-                @JvmOverloads
+                ${jvmOverloads}
                 fun add(key: String, value: Any?, add: Boolean = true): RxHttpJsonParam = apply {
                     if (add) param.add(key, value)
                 }
@@ -351,12 +359,12 @@ class KClassHelper(
                  * 将Json对象里面的key-value逐一取出，添加到另一个Json对象中，
                  * 输入非Json对象将抛出[IllegalStateException]异常
                  */
-                fun addAll(jsonObject: String): RxHttpJsonParam = apply { param.addAll(jsonObject) }
+                fun addAll(jsonObject: String): RxHttpJsonParam = apply { param.addAll(jsonObject.toString()) }
             
                 /**
                  * 将Json对象里面的key-value逐一取出，添加到另一个Json对象中
                  */
-                fun addAll(jsonObject: JsonObject): RxHttpJsonParam = apply { param.addAll(jsonObject) }
+                fun addAll(jsonObject: JsonObject): RxHttpJsonParam = apply { param.addAll(jsonObject.toString()) }
             
                 /**
                  * 添加一个JsonElement对象(Json对象、json数组等)
@@ -375,21 +383,20 @@ class KClassHelper(
             codeGenerator, "RxHttpJsonArrayParam", """
             package $rxHttpPackage
 
-            import com.google.gson.JsonArray
-            import com.google.gson.JsonObject
+            import $jsonPackage.JsonArray
+            import $jsonPackage.JsonObject
             
             import rxhttp.wrapper.param.JsonArrayParam
 
             /**
              * Github
              * https://github.com/liujingxing/rxhttp
-             * https://github.com/liujingxing/rxlife
              * https://github.com/liujingxing/rxhttp/wiki/FAQ
              * https://github.com/liujingxing/rxhttp/wiki/更新日志
              */
             open class RxHttpJsonArrayParam(param: JsonArrayParam) : RxHttpAbstractBodyParam<JsonArrayParam, RxHttpJsonArrayParam>(param) {
             
-                @JvmOverloads
+                ${jvmOverloads}
                 fun add(key: String, value: Any?, add: Boolean = true): RxHttpJsonArrayParam = apply {
                     if (add) param.add(key, value)
                 }
@@ -405,12 +412,12 @@ class KClassHelper(
                  */
                 fun addAll(jsonElement: String): RxHttpJsonArrayParam = apply { param.addAll(jsonElement) }
             
-                fun addAll(jsonArray: JsonArray): RxHttpJsonArrayParam = apply { param.addAll(jsonArray) }
+                fun addAll(jsonArray: JsonArray): RxHttpJsonArrayParam = apply { param.addAll(jsonArray.toString()) }
             
                 /**
                  * 将Json对象里面的key-value逐一取出，添加到Json数组中，成为单独的对象
                  */
-                fun addAll(jsonObject: JsonObject): RxHttpJsonArrayParam = apply { param.addAll(jsonObject) }
+                fun addAll(jsonObject: JsonObject): RxHttpJsonArrayParam = apply { param.addAll(jsonObject.toString()) }
             
                 fun addJsonElement(jsonElement: String): RxHttpJsonArrayParam = apply { param.addJsonElement(jsonElement) }
             

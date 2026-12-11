@@ -1,7 +1,6 @@
 package com.rxhttp.compiler.ksp
 
 import com.google.devtools.ksp.KspExperimental
-import com.google.devtools.ksp.getAnnotationsByType
 import com.google.devtools.ksp.isPublic
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
@@ -31,8 +30,8 @@ class ConverterVisitor(
     override fun visitPropertyDeclaration(property: KSPropertyDeclaration, data: Unit) {
         try {
             property.checkConverterProperty(resolver)
-            val annotation = property.getAnnotationsByType(Converter::class).firstOrNull()
-            var name = annotation?.name
+            val annotation = property.annotation(Converter::class.java.name)
+            var name = annotation?.stringArgument("name")
             if (name.isNullOrBlank()) {
                 name = property.simpleName.asString().firstLetterUpperCase()
             }

@@ -5,75 +5,61 @@ import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.MessageLite;
 import com.google.protobuf.Parser;
 
-import org.jetbrains.annotations.NotNull;
-
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
 
-import okhttp3.MediaType;
-import okhttp3.RequestBody;
-import okhttp3.ResponseBody;
-import rxhttp.wrapper.callback.IConverter;
+import io.ktor.http.ContentType;
+import io.ktor.http.content.OutgoingContent;
+import rxhttp.wrapper.utils.BuildUtil;
+
 
 /**
  * User: ljx
  * Date: 2019-11-24
  * Time: 14:53
  */
-public class ProtoConverter implements IConverter {
+public class ProtoConverter implements BinaryConverter {
 
     private final ExtensionRegistryLite registry;
-    private final MediaType contentType;
+    private final ContentType contentType;
 
     public ProtoConverter() {
         this(null);
     }
 
     public ProtoConverter(ExtensionRegistryLite registry) {
-        this(registry, MediaType.get("application/x-protobuf"));
+        this(registry, ContentType.Companion.parse("application/x-protobuf"));
     }
 
-    public ProtoConverter(ExtensionRegistryLite registry, MediaType contentType) {
+    public ProtoConverter(ExtensionRegistryLite registry, ContentType contentType) {
         this.registry = registry;
         this.contentType = contentType;
     }
 
-    @NotNull
-    @SuppressWarnings("unchecked")
     @Override
-    public <T> T convert(@NotNull ResponseBody body, @NotNull Type type, boolean needDecodeResult) throws IOException {
+    @SuppressWarnings("unchecked")
+    public <T> T convert(byte[] bytes, Type type) {
+        if (!(type instanceof Class<?>) || !MessageLite.class.isAssignableFrom((Class<?>) type)) {
+            throw new IllegalArgumentException("type must be MessageLite.class, but it was " + type);
+        }
+        Parser<MessageLite> parser = getParser((Class<?>) type);
         try {
-            if (!(type instanceof Class<?>)) {
-                throw new IllegalArgumentException("type must be a Class, but it was " + type);
-            }
-            Class<?> c = (Class<?>) type;
-            if (!MessageLite.class.isAssignableFrom(c)) {
-                throw new IllegalArgumentException("type must be MessageLite.class, but it was " + type);
-            }
-            Parser<MessageLite> parser = getParser(c);
-            T t = (T) (registry == null ? parser.parseFrom(body.byteStream())
-                : parser.parseFrom(body.byteStream(), registry));
-            if (t == null) {
-                throw new IllegalStateException("ProtoConverter Could not deserialize body as " + type);
-            }
-            return t;
+            return (T) (registry == null ? parser.parseFrom(bytes) : parser.parseFrom(bytes, registry));
         } catch (InvalidProtocolBufferException e) {
-            throw new RuntimeException(e); // Despite extending IOException, this is data mismatch.
-        } finally {
-            body.close();
+            throw new IllegalArgumentException(e);
         }
     }
 
-    @SuppressWarnings("deprecation")
     @Override
-    public <T> RequestBody convert(T value) throws IOException {
-        if (!(value instanceof MessageLite)) return null;
-        MessageLite messageLite = (MessageLite) value;
-        byte[] bytes = messageLite.toByteArray();
-        return RequestBody.create(contentType, bytes);
+    public OutgoingContent convert(Object value) throws IOException {
+        if (!(value instanceof MessageLite)) {
+            throw new IllegalArgumentException("Expected a MessageLite request body");
+        }
+        byte[] bytes = ((MessageLite) value).toByteArray();
+        return BuildUtil.create(contentType, bytes, 0, bytes.length);
     }
 
     private static Parser<MessageLite> getParser(Class<?> c) {

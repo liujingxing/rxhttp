@@ -1,10 +1,9 @@
 package com.example.httpsender.param
 
 
-import okhttp3.MediaType
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
+import io.ktor.http.ContentType
+import io.ktor.http.content.ByteArrayContent
+import io.ktor.http.content.OutgoingContent
 import rxhttp.wrapper.annotation.Param
 import rxhttp.wrapper.param.JsonParam
 import rxhttp.wrapper.param.Method
@@ -18,18 +17,18 @@ import rxhttp.wrapper.utils.GsonUtil
 @Param(methodName = "postEncryptJson")
 class PostEncryptJsonParam(url: String) : JsonParam(url, Method.POST) {
 
-    private var MEDIA_TYPE_JSON: MediaType = "application/json; charset=utf-8".toMediaType()
+    private val jsonContentType = ContentType.parse("application/json; charset=utf-8")
     /**
      * @return 根据自己的业务需求返回对应的RequestBody
      */
-    override fun getRequestBody(): RequestBody {
+    override fun getRequestBody(): OutgoingContent {
         //我们要发送Post请求，参数以加密后的json形式发出
         //第一步，将参数转换为Json字符串
-        val json = if (bodyParam == null) "" else GsonUtil.toJson(bodyParam)
+        val json = if (bodyParam.isEmpty()) "" else GsonUtil.toJson(bodyParam)
         //第二步，加密
         val encryptByte = encrypt(json, "RxHttp")
         //第三部，创建RequestBody并返回
-        return encryptByte!!.toRequestBody(MEDIA_TYPE_JSON)
+        return ByteArrayContent(checkNotNull(encryptByte) { "Provide the encryption implementation" }, jsonContentType)
     }
 
     /**

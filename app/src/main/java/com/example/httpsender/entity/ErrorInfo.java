@@ -13,6 +13,7 @@ import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.util.concurrent.TimeoutException;
 
+import io.ktor.client.plugins.HttpRequestTimeoutException;
 import rxhttp.wrapper.exception.HttpStatusCodeException;
 import rxhttp.wrapper.exception.ParseException;
 
@@ -37,14 +38,14 @@ public class ErrorInfo {
             } else {
                 errorMsg = getString(R.string.notify_no_network);
             }
-        } else if (throwable instanceof SocketTimeoutException || throwable instanceof TimeoutException) {
-            //前者是通过OkHttpClient设置的超时引发的异常，后者是对单个请求调用timeout方法引发的超时异常
+        } else if (throwable instanceof SocketTimeoutException || throwable instanceof TimeoutException
+            || throwable instanceof HttpRequestTimeoutException) {
             errorMsg = getString(R.string.time_out_please_try_again_later);
         } else if (throwable instanceof ConnectException) {
             errorMsg = getString(R.string.esky_service_exception);
         } else if (throwable instanceof HttpStatusCodeException) { //请求失败异常
-            String code = throwable.getLocalizedMessage();
-            if ("416".equals(code)) {
+            int code = ((HttpStatusCodeException) throwable).getStatusCode();
+            if (code == 416) {
                 errorMsg = "请求范围不符合要求";
             } else {
                 errorMsg = throwable.getMessage();
@@ -52,8 +53,12 @@ public class ErrorInfo {
         } else if (throwable instanceof JsonSyntaxException) { //请求成功，但Json语法异常,导致解析失败
             errorMsg = "数据解析失败,请稍后再试";
         } else if (throwable instanceof ParseException) { // ParseException异常表明请求成功，但是数据不正确
-            String errorCode = throwable.getLocalizedMessage();
-            this.errorCode = Integer.parseInt(errorCode);
+            String errorCode = ((ParseException) throwable).getErrorCode();
+            try {
+                this.errorCode = Integer.parseInt(errorCode);
+            } catch (NumberFormatException ignored) {
+                this.errorCode = 0;
+            }
             errorMsg = throwable.getMessage();
             if (TextUtils.isEmpty(errorMsg)) errorMsg = errorCode;//errorMsg为空，显示errorCode
         } else {

@@ -1,7 +1,6 @@
 package com.rxhttp.compiler.ksp
 
 import com.google.devtools.ksp.KspExperimental
-import com.google.devtools.ksp.getAnnotationsByType
 import com.google.devtools.ksp.getClassDeclarationByName
 import com.google.devtools.ksp.getConstructors
 import com.google.devtools.ksp.isPublic
@@ -10,6 +9,8 @@ import com.google.devtools.ksp.processing.Dependencies
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.ClassKind
+import com.google.devtools.ksp.symbol.KSAnnotated
+import com.google.devtools.ksp.symbol.KSAnnotation
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSNode
@@ -24,7 +25,6 @@ import com.rxhttp.compiler.K_TYPE
 import com.rxhttp.compiler.isKps2
 import com.squareup.javapoet.JavaFile
 import com.squareup.kotlinpoet.ANY
-import com.squareup.kotlinpoet.AnnotationSpec
 import com.squareup.kotlinpoet.BOOLEAN
 import com.squareup.kotlinpoet.BOOLEAN_ARRAY
 import com.squareup.kotlinpoet.BYTE
@@ -58,7 +58,6 @@ import com.squareup.kotlinpoet.ksp.TypeParameterResolver
 import com.squareup.kotlinpoet.ksp.toClassName
 import com.squareup.kotlinpoet.ksp.toTypeName
 import com.squareup.kotlinpoet.ksp.toTypeParameterResolver
-import org.jetbrains.annotations.Nullable
 
 /**
  * User: ljx
@@ -70,13 +69,19 @@ import org.jetbrains.annotations.Nullable
 internal fun KSTypeReference.getQualifiedName() =
     resolve().declaration.qualifiedName?.asString()
 
-//获取方法名
-internal fun KSFunctionDeclaration.getFunName() = simpleName.asString()
+internal fun KSAnnotated.annotation(qualifiedName: String): KSAnnotation? =
+    annotations.firstOrNull { it.annotationType.getQualifiedName() == qualifiedName }
+
+internal fun KSAnnotation.argument(name: String): Any? =
+    arguments.firstOrNull { it.name?.asString() == name }?.value
+
+internal fun KSAnnotation.stringArgument(name: String): String =
+    argument(name) as? String ?: ""
 
 
 /*
 
-| 参数类型             | kapt (JTypeName -> KTypeName)                        | ksp (KTypeName)
+| 参数类型             | javac (JTypeName -> KTypeName)                        | ksp (KTypeName)
 | :---:               |  :---:                                               |   :---:
 |  `int... a`         |  int[] -> kotlin.IntArray                            |   kotlin.IntArray & vararg
 |  `String... a`      |  java.lang.String[] -> kotlin.Array<kotlin.String>   |   kotlin.Array<kotlin.String> & vararg
@@ -93,7 +98,7 @@ internal fun KSValueParameter.toKParameterSpec(
     typeParamResolver: TypeParameterResolver = TypeParameterResolver.EMPTY
 ): ParameterSpec {
     val variableName = name!!.asString()
-    val isNullable = getAnnotationsByType(Nullable::class).firstOrNull() != null
+    val isNullable = annotation("org.jetbrains.annotations.Nullable") != null
     var typeName = type.toTypeName(typeParamResolver)
     if (isVararg && isJava() && !isKps2) {
         typeName = when (typeName) {
@@ -153,18 +158,6 @@ fun KSFunctionDeclaration.isValid(typeCount: Int): Boolean {
     if (parameters.size < typeCount) return false
     //5、构造方法前n个参数，皆为Type类型，有效  n为泛型数量
     return parameters.take(typeCount).all { K_TYPE == it.type.toTypeName() }
-}
-
-//获取onParser方法返回类型
-fun KSClassDeclaration.findOnParserFunReturnType(): TypeName? {
-    val ksFunction = getAllFunctions().find {
-        it.isPublic() &&
-                !it.modifiers.contains(Modifier.JAVA_STATIC) &&
-                it.getFunName() == "onParse" &&
-                it.parameters.size == 1 &&
-                it.parameters[0].type.getQualifiedName() == "okhttp3.Response"
-    }
-    return ksFunction?.returnType?.toTypeName(typeParameters.toTypeParameterResolver())
 }
 
 /**
@@ -231,7 +224,7 @@ internal fun KSType.instanceOf(className: String, resolver: Resolver): Boolean {
 
 @KspExperimental
 internal fun KSPropertyDeclaration.isStaticToJava(): Boolean {
-    return getAnnotationsByType(JvmField::class).firstOrNull() != null
+    return annotation("kotlin.jvm.JvmField") != null
             || Modifier.CONST in modifiers
 }
 
@@ -280,11 +273,4 @@ internal fun JavaFile.writeTo(
 ) {
     val fos = codeGenerator.createNewFile(dependencies, packageName, typeSpec.name, "java")
     fos.bufferedWriter(Charsets.UTF_8).use(this::writeTo)
-}
-
-internal fun getJvmName(name: String): AnnotationSpec {
-    return AnnotationSpec.builder(JvmName::class)
-        .addMember("\"$name\"")
-        .useSiteTarget(AnnotationSpec.UseSiteTarget.GET)
-        .build()
 }

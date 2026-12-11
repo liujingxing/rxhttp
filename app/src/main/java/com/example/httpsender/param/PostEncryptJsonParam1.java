@@ -1,6 +1,6 @@
 package com.example.httpsender.param;
 
-import okhttp3.RequestBody;
+import io.ktor.http.content.OutgoingContent;
 import rxhttp.wrapper.annotation.Param;
 import rxhttp.wrapper.param.AbstractBodyParam;
 import rxhttp.wrapper.param.Method;
@@ -18,7 +18,7 @@ public class PostEncryptJsonParam1 extends AbstractBodyParam<PostEncryptJsonPara
     }
 
     @Override
-    public RequestBody getRequestBody() {
+    public OutgoingContent getRequestBody() {
         return null;
     }
 
@@ -28,6 +28,6 @@ public class PostEncryptJsonParam1 extends AbstractBodyParam<PostEncryptJsonPara
 
     @Override
     public PostEncryptJsonParam1 add(String key, Object value) {
-        return null;
+        return this;
     }
 }

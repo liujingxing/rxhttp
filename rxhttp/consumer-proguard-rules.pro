@@ -1,0 +1,2 @@
+-keepattributes Signature
+-keep,allowobfuscation,allowshrinking class * extends rxhttp.wrapper.parse.TypeParser

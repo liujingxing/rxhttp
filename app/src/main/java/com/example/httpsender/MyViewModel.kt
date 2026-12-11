@@ -2,32 +2,35 @@ package com.example.httpsender
 
 import android.app.Application
 import android.util.Log
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.httpsender.entity.Article
 import com.example.httpsender.entity.PageList
-import com.rxjava.rxlife.ScopeViewModel
-import com.rxjava.rxlife.lifeOnMain
-import io.reactivex.rxjava3.core.Observable
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import rxhttp.awaitResult
 import rxhttp.retry
 import rxhttp.timeout
 import rxhttp.wrapper.param.RxHttp
 import rxhttp.wrapper.param.toAwaitResponse
-import java.util.concurrent.TimeUnit
 
 /**
  * User: ljx
  * Date: 2019-05-31
  * Time: 21:50
  */
-class MyViewModel(application: Application) : ScopeViewModel(application) {
+class MyViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startInterval() {
-        Observable.interval(1, 1, TimeUnit.SECONDS)
-            .lifeOnMain(this)
-            .subscribe { Log.e("LJX", "MyViewModel aLong=$it") }
+        viewModelScope.launch {
+            var tick = 0L
+            while (isActive) {
+                delay(1_000)
+                Log.e("LJX", "MyViewModel aLong=${tick++}")
+            }
+        }
     }
 
     fun testRetry() = viewModelScope.launch {

@@ -7,8 +7,6 @@ import com.example.httpsender.utils.Preferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import okhttp3.internal.http2.StreamResetException
-import okio.ByteString.Companion.encodeUtf8
 import rxhttp.RxHttpPlugins
 import rxhttp.awaitResult
 import rxhttp.wrapper.param.RxHttp
@@ -48,7 +46,7 @@ object MultiTaskAwaitDownloader {
         val allTaskList = allTask
         tasks.forEach {
             if (!allTaskList.contains(it)) {
-                val md5Key = it.url.encodeUtf8().md5().hex()
+                val md5Key = it.url.downloadPreferenceKey()
                 val length = Preferences.getValue(md5Key, -1L)
                 if (length != -1L) {
                     it.totalSize = length
@@ -93,7 +91,6 @@ object MultiTaskAwaitDownloader {
         updateTask(task)
         downloadingTask.add(task)
 
-        //如果想使用RxJava或Await下载，更改以下代码即可
         CoroutineScope(Dispatchers.Main).launch {
 //            RxHttp.get(task.url)
 //                .tag(task.url) //记录tag，手动取消下载时用到
@@ -114,8 +111,7 @@ object MultiTaskAwaitDownloader {
 //                    Tip.show("下载成功")
 //                    task.state = COMPLETED
 //                }.onFailure {
-//                    //手动取消下载时，会收到StreamResetException异常，不做任何处理
-//                    if (it !is StreamResetException) {
+//                    if (it !is kotlinx.coroutines.CancellationException) {
 //                        Tip.show("下载失败")
 //                        task.state = FAIL
 //                    }
@@ -131,7 +127,7 @@ object MultiTaskAwaitDownloader {
     private fun saveTotalSize(map: HashMap<String, Long>) {
         val editor = Preferences.getEditor()
         for ((key, value) in map) {
-            val md5Key = key.encodeUtf8().md5().hex()
+            val md5Key = key.downloadPreferenceKey()
             editor.putLong(md5Key, value)
         }
         editor.commit()

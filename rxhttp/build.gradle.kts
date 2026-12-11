@@ -1,45 +1,85 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    `java-library`
-    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.android.kmp.library)
+    `maven-publish`
 }
 
-val copyJavaTemplates = tasks.register<Copy>("copyJavaTemplates") {
+val generateRxHttpVersion = tasks.register<Copy>("generateRxHttpVersion") {
     from("src/main/java-templates")
-    into(layout.buildDirectory.dir("generated/sources/java-templates/java/main"))
-    expand("projectVersion" to libs.versions.rxhttp.get())
+    into(layout.buildDirectory.dir("generated/sources/rxhttp-version"))
+    expand("projectVersion" to project.version.toString())
     filteringCharset = "UTF-8"
 }
 
-sourceSets.named("main") {
-    java.srcDir(layout.buildDirectory.dir("generated/sources/java-templates/java/main"))
-}
-
-tasks.named("compileKotlin") {
-    dependsOn(copyJavaTemplates)
-}
-
-dependencies {
-    implementation(fileTree("libs") { include("*.jar") })
-    compileOnly(libs.android)
-    compileOnly(libs.okhttp)
-//    api(libs.rxhttp.annotation)
-    api(projects.rxhttpAnnotation)
-    api(libs.gson)
-    api(libs.kotlinx.coroutines.android)
-    testImplementation(libs.junit)
-}
-
-val jdkVersion = providers.gradleProperty("jdk_version").get()
-
-java {
-    sourceCompatibility = JavaVersion.toVersion(jdkVersion)
-    targetCompatibility = JavaVersion.toVersion(jdkVersion)
-}
-
 kotlin {
-    compilerOptions {
-        jvmTarget = JvmTarget.JVM_1_8
+    jvm {
+        compilerOptions.jvmTarget = JvmTarget.JVM_1_8
     }
+    android {
+        namespace = "rxhttp"
+        compileSdk = 37
+        minSdk = 23
+        compilerOptions.jvmTarget = JvmTarget.JVM_1_8
+        withHostTestBuilder {
+            sourceSetTreeName = "test"
+        }
+        optimization {
+            consumerKeepRules.apply {
+                publish = true
+                file("consumer-proguard-rules.pro")
+            }
+        }
+    }
+    iosArm64()
+    iosSimulatorArm64()
+
+    applyDefaultHierarchyTemplate()
+
+    sourceSets {
+        commonMain {
+            kotlin.srcDir(generateRxHttpVersion)
+            dependencies {
+                api(projects.rxhttpAnnotation)
+                api(libs.ktor.client.core)
+                api(libs.kotlinx.coroutines.core)
+                api(libs.kotlinx.io.core)
+                api(libs.kotlinx.serialization.json)
+            }
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.ktor.client.mock)
+        }
+        jvmTest.dependencies {
+            implementation(libs.junit)
+        }
+        val jvmAndAndroidMain = create("jvmAndAndroidMain") {
+            dependsOn(commonMain.get())
+            dependencies {
+                api(libs.gson)
+            }
+        }
+        jvmMain {
+            dependsOn(jvmAndAndroidMain)
+            dependencies {
+                implementation(libs.ktor.client.apache5)
+            }
+        }
+        androidMain {
+            dependsOn(jvmAndAndroidMain)
+            dependencies {
+                implementation(libs.ktor.client.android)
+            }
+        }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
+        }
+    }
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release = 8
 }

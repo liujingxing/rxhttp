@@ -1,6 +1,7 @@
 package com.rxhttp.compiler
 
 import com.google.devtools.ksp.KspExperimental
+import com.google.devtools.ksp.processing.JvmPlatformInfo
 import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.processing.SymbolProcessor
 import com.google.devtools.ksp.processing.SymbolProcessorEnvironment
@@ -10,12 +11,11 @@ import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
 import com.rxhttp.compiler.common.versionCompare
 import com.rxhttp.compiler.ksp.BaseRxHttpGenerator
-import com.rxhttp.compiler.ksp.ClassHelper
 import com.rxhttp.compiler.ksp.ConverterVisitor
 import com.rxhttp.compiler.ksp.DefaultDomainVisitor
 import com.rxhttp.compiler.ksp.DomainVisitor
 import com.rxhttp.compiler.ksp.KClassHelper
-import com.rxhttp.compiler.ksp.OkClientVisitor
+import com.rxhttp.compiler.ksp.KtorClientVisitor
 import com.rxhttp.compiler.ksp.ParamsVisitor
 import com.rxhttp.compiler.ksp.ParserVisitor
 import com.rxhttp.compiler.ksp.RxHttpGenerator
@@ -23,7 +23,7 @@ import com.rxhttp.compiler.ksp.RxHttpWrapper
 import rxhttp.wrapper.annotation.Converter
 import rxhttp.wrapper.annotation.DefaultDomain
 import rxhttp.wrapper.annotation.Domain
-import rxhttp.wrapper.annotation.OkClient
+import rxhttp.wrapper.annotation.KtorClient
 import rxhttp.wrapper.annotation.Param
 import rxhttp.wrapper.annotation.Parser
 
@@ -35,7 +35,6 @@ import rxhttp.wrapper.annotation.Parser
 class KspProcessor(private val env: SymbolProcessorEnvironment) : SymbolProcessor {
 
     private var processed: Boolean = false
-    private var androidPlatform = true
 
     @KspExperimental
     override fun process(resolver: Resolver): List<KSAnnotated> {
@@ -51,14 +50,19 @@ class KspProcessor(private val env: SymbolProcessorEnvironment) : SymbolProcesso
                         "newFiles.size=${resolver.getNewFiles().toList().size}"
             )
         }
-        androidPlatform = (options[rxhttp_android_platform] ?: "true").toBoolean()
+        commonSources = when (options[rxhttp_platform]) {
+            "common" -> true
+            "jvm" -> false
+            else -> env.platforms.isNotEmpty() &&
+                (env.platforms.size > 1 || env.platforms.none { it is JvmPlatformInfo })
+        }
+        val androidPlatform = !commonSources && (options[rxhttp_android_platform]?.toBoolean()
+            ?: (resolver.getClassDeclarationByName(resolver.getKSNameFromString("android.content.Context")) != null))
         if (processed) return emptyList()
         processed = true
 
         rxHttpPackage = options[rxhttp_package] ?: defaultPackageName
-        initRxJavaVersion(options[rxhttp_rxjava])
 
-        ClassHelper().generatorStaticClass(codeGenerator)
         KClassHelper(androidPlatform).generatorStaticClass(codeGenerator)
 
         if (resolver.getAllFiles().toList().isEmpty()) {
@@ -82,11 +86,11 @@ class KspProcessor(private val env: SymbolProcessorEnvironment) : SymbolProcesso
             }
         }
 
-        val okClientVisitor = OkClientVisitor(resolver, logger)
-        resolver.getSymbolsWithAnnotation(OkClient::class.java.name).forEach {
+        val ktorClientVisitor = KtorClientVisitor(resolver, logger)
+        resolver.getSymbolsWithAnnotation(KtorClient::class.java.name).forEach {
             if (it is KSPropertyDeclaration) {
-                it.accept(okClientVisitor, Unit)
-                rxHttpWrapper.addOkClient(it)
+                it.accept(ktorClientVisitor, Unit)
+                rxHttpWrapper.addKtorClient(it)
             }
         }
 
@@ -121,12 +125,12 @@ class KspProcessor(private val env: SymbolProcessorEnvironment) : SymbolProcesso
         RxHttpGenerator(logger, defaultKsFile).apply {
             this.paramsVisitor = paramsVisitor
             this.domainVisitor = domainVisitor
-            this.okClientVisitor = okClientVisitor
+            this.ktorClientVisitor = ktorClientVisitor
             this.converterVisitor = converterVisitor
             this.defaultDomainVisitor = defaultDomainVisitor
         }.generateCode(codeGenerator)
 
-        BaseRxHttpGenerator(logger, androidPlatform, defaultKsFile, parserVisitor)
+        BaseRxHttpGenerator(defaultKsFile, parserVisitor)
             .generateCode(codeGenerator)
         return emptyList()
     }

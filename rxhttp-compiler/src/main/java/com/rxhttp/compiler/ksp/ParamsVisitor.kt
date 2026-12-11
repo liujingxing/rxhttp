@@ -1,7 +1,8 @@
 package com.rxhttp.compiler.ksp
 
+import com.rxhttp.compiler.commonSources
+
 import com.google.devtools.ksp.KspExperimental
-import com.google.devtools.ksp.getAnnotationsByType
 import com.google.devtools.ksp.getDeclaredFunctions
 import com.google.devtools.ksp.isAbstract
 import com.google.devtools.ksp.isConstructor
@@ -52,8 +53,7 @@ class ParamsVisitor(
     override fun visitClassDeclaration(classDeclaration: KSClassDeclaration, data: Unit) {
         try {
             classDeclaration.checkParamsValidClass(resolver)
-            val annotations = classDeclaration.getAnnotationsByType(Param::class)
-            val name = annotations.firstOrNull()?.methodName
+            val name = classDeclaration.annotation(Param::class.java.name)?.stringArgument("methodName")
             if (name.isNullOrBlank()) {
                 val msg = "methodName() in @${Param::class.java.simpleName} for class " +
                         "'${classDeclaration.qualifiedName?.asString()}' is null or empty! that's not allowed"
@@ -101,7 +101,7 @@ class ParamsVisitor(
                     parameterSpecs.add(newParameterSpec("formatArgs", ANY, true, KModifier.VARARG))
                 }
                 FunSpec.builder(key)
-                    .jvmStatic()
+                    .apply { if (!commonSources) jvmStatic() }
                     .addParameters(parameterSpecs)
                     .addTypeVariables(rxHttpTypeNames)
                     .addStatement(methodBody, rxHttpParamName, param)
@@ -139,7 +139,7 @@ class ParamsVisitor(
             ksClass.getDeclaredFunctions().filter {
                 it.isPublic() && !it.isConstructor() &&
                         Modifier.OVERRIDE !in it.modifiers &&
-                        it.getAnnotationsByType(Override::class).firstOrNull() == null
+                        it.annotation("java.lang.Override") == null
             }.forEach { ksFunction ->
                 val returnType = ksFunction.returnType?.toTypeName().let {
                     if (it == param) rxHttpParamName else it
@@ -194,7 +194,6 @@ class ParamsVisitor(
                     """
                     Github
                     https://github.com/liujingxing/rxhttp
-                    https://github.com/liujingxing/rxlife
                 """.trimIndent()
                 )
                 .addOriginatingKSFile(ksClass.containingFile!!)

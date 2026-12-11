@@ -8,8 +8,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
-import okhttp3.internal.http2.StreamResetException
-import okio.ByteString.Companion.encodeUtf8
 import rxhttp.RxHttpPlugins
 import rxhttp.toDownloadFlow
 import rxhttp.wrapper.param.RxHttp
@@ -49,7 +47,7 @@ object MultiTaskFlowDownloader {
         val allTaskList = allTask
         tasks.forEach {
             if (!allTaskList.contains(it)) {
-                val md5Key = it.url.encodeUtf8().md5().hex()
+                val md5Key = it.url.downloadPreferenceKey()
                 val length = Preferences.getValue(md5Key, -1L)
                 if (length != -1L) {
                     it.totalSize = length
@@ -95,39 +93,33 @@ object MultiTaskFlowDownloader {
         updateTask(task)
         downloadingTask.add(task)
 
-        //如果想使用RxJava或Flow下载，更改以下代码即可
         CoroutineScope(Dispatchers.Main).launch {
-            RxHttp.get(task.url)
-                .tag(task.url) //记录tag，手动取消下载时用到
-                .toDownloadFlow(task.localPath, true)
-                .onProgress{
-                    //下载进度回调,0-100，仅在进度有更新时才会回调
-                    task.progress = it.fraction        //当前进度 [0.0, 1.0]
-                    task.currentSize = it.currentSize  //当前已下载的字节大小
-                    task.totalSize = it.totalSize      //要下载的总字节大小
-                    updateTask(task)
-                    val key = task.url
-                    val length = lengthMap[key]
-                    if (length != task.totalSize) {
-                        //服务器返回的文件总大小与本地的不一致，则更新
-                        lengthMap[key] = task.totalSize
-                        saveTotalSize(lengthMap)
-                    }
-                }.catch {
-                    //手动取消下载时，会收到StreamResetException异常，不做任何处理
-                    if (it !is StreamResetException) {
+            try {
+                RxHttp.get(task.url)
+                    .tag(task.url)
+                    .toDownloadFlow(task.localPath, true)
+                    .onProgress {
+                        task.progress = it.fraction
+                        task.currentSize = it.currentSize
+                        task.totalSize = it.totalSize
+                        updateTask(task)
+                        val key = task.url
+                        if (lengthMap[key] != task.totalSize) {
+                            lengthMap[key] = task.totalSize
+                            saveTotalSize(lengthMap)
+                        }
+                    }.catch {
                         Tip.show("下载失败")
                         task.state = FAIL
+                    }.collect {
+                        Tip.show("下载成功")
+                        task.state = COMPLETED
                     }
-                }.collect {
-                    Tip.show("下载成功")
-                    task.state = COMPLETED
-                }
-
-            //下载结束，不管任务成功还是失败，如果还有在等待的任务，都开启下一个任务
-            updateTask(task)
-            downloadingTask.remove(task)
-            waitTask.poll()?.let { download(it) }
+            } finally {
+                updateTask(task)
+                downloadingTask.remove(task)
+                waitTask.poll()?.let { download(it) }
+            }
         }
     }
 
@@ -135,7 +127,7 @@ object MultiTaskFlowDownloader {
     private fun saveTotalSize(map: HashMap<String, Long>) {
         val editor = Preferences.getEditor()
         for ((key, value) in map) {
-            val md5Key = key.encodeUtf8().md5().hex()
+            val md5Key = key.downloadPreferenceKey()
             editor.putLong(md5Key, value)
         }
         editor.commit()

@@ -3,7 +3,6 @@ package com.rxhttp.compiler.ksp
 import com.google.devtools.ksp.KspExperimental
 import com.google.devtools.ksp.getConstructors
 import com.google.devtools.ksp.processing.CodeGenerator
-import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFile
 import com.rxhttp.compiler.common.flapTypeParameterSpecTypes
@@ -12,9 +11,7 @@ import com.rxhttp.compiler.common.getTypeOfString
 import com.rxhttp.compiler.common.getTypeVariableString
 import com.rxhttp.compiler.common.isArrayType
 import com.rxhttp.compiler.common.toParamNames
-import com.rxhttp.compiler.isDependenceRxJava
 import com.rxhttp.compiler.rxHttpPackage
-import com.rxhttp.compiler.rxhttpKClass
 import com.squareup.kotlinpoet.ClassName
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier
@@ -34,18 +31,15 @@ import com.squareup.kotlinpoet.ksp.writeTo
  * Date: 2020/3/9
  * Time: 17:04
  */
-class RxHttpExtensions(private val logger: KSPLogger) {
+class RxHttpExtensions {
 
-    private val baseRxHttpName = rxhttpKClass.peerClass("BaseRxHttp")
     private val callFactoryName = ClassName("rxhttp.wrapper", "CallFactory")
     private val awaitName = ClassName("rxhttp.wrapper.coroutines", "CallAwait")
-    private val observableCall = rxhttpKClass.peerClass("ObservableCall")
 
     private val toFlowXxxFunList = ArrayList<FunSpec>()
     private val toAwaitXxxFunList = ArrayList<FunSpec>()
-    private val toObservableXxxFunList = ArrayList<FunSpec>()
 
-    //根据@Parser注解，生成toObservableXxx()、toAwaitXxx()、toFlowXxx()系列方法
+    //根据@Parser注解，生成 toAwaitXxx() 和 toFlowXxx() 方法
     @KspExperimental
     fun generateRxHttpExtendFun(ksClass: KSClassDeclaration, key: String) {
 
@@ -67,7 +61,6 @@ class RxHttpExtensions(private val logger: KSPLogger) {
                 it.toKParameterSpec(functionTypeParams)
             }
             val typeParameterSpecs = originParameterSpecs.flapTypeParameterSpecTypes(typeVariableNames)
-            //根据构造方法参数，获取toObservableXxx方法需要的参数
             val parameterList = typeParameterSpecs.subList(typeCount, typeParameterSpecs.size)
 
             val modifiers = ArrayList<KModifier>()
@@ -81,21 +74,6 @@ class RxHttpExtensions(private val logger: KSPLogger) {
             val finalParams = listOf(typeOfs, paramNames)
                 .filter { it.isNotEmpty() }
                 .joinToString()
-
-            if (typeVariableNames.isNotEmpty() && isDependenceRxJava()) {  //对声明了泛型的解析器，生成kotlin编写的toObservableXxx方法
-                val toObservableXxxFunName = "toObservable$key"
-                val toObservableXxxFunBody = "return $toObservableXxxFunName$types($finalParams)"
-                FunSpec.builder(toObservableXxxFunName)
-                    .addOriginatingKSFile(ksClass.containingFile!!)
-                    .addModifiers(modifiers)
-                    .receiver(baseRxHttpName)
-                    .addParameters(parameterList)
-                    .addStatement(toObservableXxxFunBody) //方法里面的表达式
-                    .addTypeVariables(typeVariableNames)
-                    .returns(observableCall.parameterizedBy(onParserFunReturnType))
-                    .build()
-                    .apply { toObservableXxxFunList.add(this) }
-            }
 
             val funBody: String
             val argType: TypeName =
@@ -145,7 +123,7 @@ class RxHttpExtensions(private val logger: KSPLogger) {
 
     fun generateClassFile(codeGenerator: CodeGenerator, defaultKsFile: KSFile?) {
         val fileSpec =
-            getRxHttpExtensionFileSpec(toObservableXxxFunList, toAwaitXxxFunList, toFlowXxxFunList)
+            getRxHttpExtensionFileSpec(toAwaitXxxFunList, toFlowXxxFunList)
         val originatingKSFiles = fileSpec.originatingKSFiles().toMutableList()
         if (originatingKSFiles.isEmpty()) {
             defaultKsFile?.let { originatingKSFiles.add(it) }

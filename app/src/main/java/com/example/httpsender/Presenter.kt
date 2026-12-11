@@ -2,35 +2,43 @@ package com.example.httpsender
 
 import android.util.Log
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import com.example.httpsender.entity.Article
 import com.example.httpsender.entity.PageList
-import com.rxjava.rxlife.BaseScope
-import com.rxjava.rxlife.life
-import io.reactivex.rxjava3.core.Observable
-import kotlinx.coroutines.*
-import rxhttp.*
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import rxhttp.awaitResult
+import rxhttp.delay
+import rxhttp.onErrorReturnItem
+import rxhttp.retry
+import rxhttp.startDelay
+import rxhttp.timeout
 import rxhttp.wrapper.cache.CacheMode
 import rxhttp.wrapper.param.RxHttp
 import rxhttp.wrapper.param.toAwaitResponse
-import java.util.concurrent.TimeUnit
 
 /**
  * User: ljx
  * Date: 2019-05-26
  * Time: 15:20
  */
-class Presenter(owner: LifecycleOwner) : BaseScope(owner) {
+class Presenter(owner: LifecycleOwner) {
+    private val scope = owner.lifecycleScope
 
     fun test() {
-        Observable.interval(1, 1, TimeUnit.SECONDS)
-            .life(this) //这里的this 为Scope接口对象
-            .subscribe { Log.e("LJX", "accept aLong=$it") }
+        scope.launch {
+            var tick = 0L
+            while (isActive) {
+                delay(1_000)
+                Log.e("LJX", "accept aLong=${tick++}")
+            }
+        }
     }
 
     fun testRetry() {
-        val coroutineScope: CoroutineScope =
-            CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        coroutineScope.launch {
+        scope.launch {
             RxHttp.postForm("/article/query/0/json")
                 .add("k", "性能优化")
                 .setCacheMode(CacheMode.ONLY_NETWORK)

@@ -9,7 +9,6 @@ import kotlin.String
 /**
  * Github
  * https://github.com/liujingxing/rxhttp
- * https://github.com/liujingxing/rxlife
  */
 public class RxHttpPostEncryptFormParam : RxHttpFormParam {
   public constructor(`param`: PostEncryptFormParam) : super(param)
