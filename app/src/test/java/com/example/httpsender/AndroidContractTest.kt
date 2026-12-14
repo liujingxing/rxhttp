@@ -66,7 +66,7 @@ class AndroidContractTest {
     // 验证应用初始化和全局参数装配，不向外部服务发送请求。
     @Test
     fun applicationSetup() {
-        assertTrue(Platform.get().isAndroid)
+        assertTrue(Platform.get().isAndroid())
         assertTrue(RxHttpPlugins.isInit())
         assertFalse(ExceptionHelper.isNetworkConnected(null))
         val url = "https://example.org/"
@@ -239,7 +239,7 @@ class AndroidContractTest {
         val request = Param.get("https://example.org/").setAssemblyEnabled(false)
             .setCacheMode(rxhttp.wrapper.cache.CacheMode.ONLY_CACHE).setCacheKey("missing")
         val local = client.newBuilder().addInterceptor(
-            rxhttp.wrapper.intercept.CacheInterceptor(request.cacheStrategy)
+            rxhttp.wrapper.intercept.CacheInterceptor(request.getCacheStrategy())
         ).addInterceptor { error("仅缓存模式不应发起网络请求") }.build()
         assertThrows(rxhttp.wrapper.exception.CacheReadFailedException::class.java) {
             local.newCall(request.buildRequest()).execute()
