@@ -12,8 +12,7 @@ import rxhttp.wrapper.utils.wrapType
  * - AI Tool: OpenAI Codex
  * - AI Model: `GPT-6.3 Astra`
  */
-class
-ParameterizedTypeImplTest {
+class ParameterizedTypeImplTest {
     private val primitives = listOf(
         Boolean::class, Char::class, Byte::class, Short::class, Int::class,
         Long::class, Float::class, Double::class, Void::class

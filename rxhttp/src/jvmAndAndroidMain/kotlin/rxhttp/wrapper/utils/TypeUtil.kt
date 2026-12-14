@@ -4,21 +4,21 @@ import rxhttp.wrapper.entity.OkResponse
 import java.lang.reflect.ParameterizedType
 import java.lang.reflect.Type
 
-open class TypeUtil {
-    companion object {
-        @JvmStatic
-        fun getActualTypeParameters(clazz: Class<*>): Array<Type> {
-            val superclass = clazz.genericSuperclass
-            if (superclass is ParameterizedType) return superclass.actualTypeArguments
-            throw RuntimeException("Missing type parameter.")
-        }
+/**
+ * - Author: liujingxing
+ * - Date: 2026-12-11 18:04:21 (UTC+08:00)
+ * - AI Tool: OpenAI Codex
+ * - AI Model: `GPT-6.3 Astra`
+ */
+object TypeUtil {
+    // 从继承关系中提取实际泛型参数。
+    @JvmStatic
+    fun getActualTypeParameters(type: Class<*>): Array<Type> =
+        (type.genericSuperclass as? ParameterizedType)?.actualTypeArguments
+            ?: throw IllegalStateException("Missing type parameter.")
 
-        @JvmStatic
-        fun getActualType(type: Type?): Type? {
-            if (type is ParameterizedType && type.rawType === OkResponse::class.java) {
-                return type.actualTypeArguments[0]
-            }
-            return null
-        }
-    }
+    @JvmStatic
+    fun getActualType(type: Type): Type? = (type as? ParameterizedType)
+        ?.takeIf { it.rawType == OkResponse::class.java }
+        ?.actualTypeArguments?.firstOrNull()
 }
