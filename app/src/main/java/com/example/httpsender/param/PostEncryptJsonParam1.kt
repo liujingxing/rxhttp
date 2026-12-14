@@ -1,9 +1,9 @@
 package com.example.httpsender.param
 
-import okhttp3.RequestBody
+import io.ktor.http.HttpMethod
+import io.ktor.http.content.OutgoingContent
 import rxhttp.wrapper.annotation.Param
 import rxhttp.wrapper.param.AbstractBodyParam
-import rxhttp.wrapper.param.Method
 
 /**
  * - Author: liujingxing
@@ -12,11 +12,11 @@ import rxhttp.wrapper.param.Method
  * - AI Model: `GPT-6.3 Astra`
  */
 @Param(methodName = "postEncryptJson1")
-class PostEncryptJsonParam1(url: String) : AbstractBodyParam<PostEncryptJsonParam1>(url, Method.POST) {
-    // 正文构造仅为占位，当前返回空。
-    override fun getRequestBody(): RequestBody? = null
+class PostEncryptJsonParam1(url: String) : AbstractBodyParam<PostEncryptJsonParam1>(url, HttpMethod.Post) {
+    // 获取当前参数对应的请求体，无正文时返回空值。
+    override fun getRequestBody(): OutgoingContent? = null
     // 演示无返回值方法的转发。
     fun test() = Unit
-    // 占位实现忽略附加参数。
-    override fun add(key: String?, value: Any?) = this
+    // 原始正文不合并键值参数，保留链式调用。
+    override fun add(key: String, value: Any?) = this
 }

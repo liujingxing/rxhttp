@@ -29,12 +29,7 @@ rootProject.name = "RxHttp-Project"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 include(":app")
+include(":sample-shared")
 include(":rxhttp")
 include(":rxhttp-compiler")
 include(":rxhttp-annotation")
-include(":rxhttp-converter:converter-fastjson")
-include(":rxhttp-converter:converter-jackson")
-include(":rxhttp-converter:converter-moshi")
-include(":rxhttp-converter:converter-protobuf")
-include(":rxhttp-converter:converter-serialization")
-include(":rxhttp-converter:converter-simplexml")

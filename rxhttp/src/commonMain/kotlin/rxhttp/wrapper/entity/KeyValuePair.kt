@@ -1,18 +1,15 @@
 package rxhttp.wrapper.entity
 
-open class KeyValuePair @JvmOverloads constructor(
-    key: String?,
-    open val value: Any?,
-    open val isEncoded: Boolean = false,
-) {
-    private val originalKey = key
-    open val key: String? get() = originalKey
+import kotlin.jvm.JvmOverloads
 
-    override fun equals(other: Any?): Boolean {
-        if (other === this) return true
-        if (other !is KeyValuePair) return false
-        return other.key!!.equals(key)
-    }
-
-    override fun hashCode(): Int = originalKey!!.hashCode()
-}
+/**
+ * - Author: liujingxing
+ * - Date: 2026-12-11 18:04:21 (UTC+08:00)
+ * - AI Tool: OpenAI Codex
+ * - AI Model: `GPT-6.3 Astra`
+ */
+data class KeyValuePair @JvmOverloads constructor(
+    val key: String,
+    val value: Any?,
+    val isEncoded: Boolean = false,
+)

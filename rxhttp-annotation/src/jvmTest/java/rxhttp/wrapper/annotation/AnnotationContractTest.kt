@@ -17,7 +17,7 @@ class AnnotationContractTest {
     // 字段配置和类型扩展应限制在各自的声明位置，并在字节码中保留。
     @Test
     fun targetsAndRetention() {
-        for (type in listOf(Converter::class.java, Domain::class.java, DefaultDomain::class.java, OkClient::class.java)) {
+        for (type in listOf(Domain::class.java, DefaultDomain::class.java, KtorClient::class.java)) {
             verifyTarget(type, ElementType.FIELD)
         }
         verifyTarget(Param::class.java, ElementType.TYPE)
@@ -33,7 +33,7 @@ class AnnotationContractTest {
     // 配置字段允许推导名称，工厂和解析器要求显式提供名称。
     @Test
     fun defaultsAndRequiredNames() {
-        for (type in listOf(Converter::class.java, Domain::class.java, OkClient::class.java)) {
+        for (type in listOf(Domain::class.java, KtorClient::class.java)) {
             assertEquals("", type.getMethod("name").defaultValue)
             assertEquals("", type.getMethod("className").defaultValue)
         }

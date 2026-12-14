@@ -45,8 +45,6 @@ internal abstract class Requests {
     abstract suspend fun sendPostJson()
     // 提交由不同类型组成的 JSON 数组。
     abstract suspend fun sendPostJsonArray()
-    // 提交 XML 请求并解析线路信息。
-    abstract suspend fun xmlConverter()
     // 上传本地文件并记录进度。
     abstract suspend fun upload()
     // 通过内容 URI 上传文件。
@@ -66,7 +64,6 @@ internal enum class RequestAction(val label: String, val run: suspend Requests.(
     SendPostForm("发送表单请求", Requests::sendPostForm),
     SendPostJson("发送json对象", Requests::sendPostJson),
     SendPostJsonArray("发送json数组", Requests::sendPostJsonArray),
-    XmlConverter("发送/接收 xml数据", Requests::xmlConverter),
     Upload("文件上传", Requests::upload),
     UploadAndroid10("Android 10 文件上传", Requests::uploadAndroid10),
     Download("文件下载", Requests::download),

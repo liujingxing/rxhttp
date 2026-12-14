@@ -5,6 +5,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.example.httpsender.entity.Article
 import com.example.httpsender.entity.PageList
+import com.example.httpsender.shared.generated.toAwaitResponse
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -17,7 +18,6 @@ import rxhttp.startDelay
 import rxhttp.timeout
 import rxhttp.wrapper.cache.CacheMode
 import rxhttp.wrapper.param.RxHttp
-import rxhttp.wrapper.param.toAwaitResponse
 
 /**
  * User: ljx

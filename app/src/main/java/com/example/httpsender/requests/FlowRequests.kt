@@ -5,19 +5,18 @@ import androidx.core.net.toUri
 import com.example.httpsender.entity.Article
 import com.example.httpsender.entity.Location
 import com.example.httpsender.entity.Name
-import com.example.httpsender.entity.NewsDataXml
 import com.example.httpsender.entity.PageList
 import com.example.httpsender.entity.Url
 import com.example.httpsender.kt.errorMsg
 import com.example.httpsender.kt.show
 import com.example.httpsender.parser.Android10DownloadFactory
+import com.example.httpsender.shared.generated.toFlowResponse
 import com.google.gson.Gson
 import java.io.File
 import kotlinx.coroutines.flow.catch
 import rxhttp.toDownloadFlow
 import rxhttp.toFlow
 import rxhttp.wrapper.param.RxHttp
-import rxhttp.wrapper.param.toFlowResponse
 
 /**
  * - Author: liujingxing
@@ -103,20 +102,6 @@ internal class FlowRequests(private val context: Context) : Requests() {
                 it.show()
             }.collect {
                 result = it
-            }
-    }
-
-    // 提交 XML 请求并解析线路信息。
-    override suspend fun xmlConverter() {
-        RxHttp.postBody("http://webservices.nextbus.com/service/publicXMLFeed?command=routeConfig&a=sf-muni")
-            .setBody(Name("张三"))
-            .setXmlConverter()
-            .toFlow<NewsDataXml>()
-            .catch {
-                result = it.errorMsg
-                it.show()
-            }.collect {
-                result = Gson().toJson(it)
             }
     }
 

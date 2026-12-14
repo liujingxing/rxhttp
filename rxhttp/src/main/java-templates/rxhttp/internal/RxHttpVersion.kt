@@ -1,5 +1,3 @@
-@file:JvmName("RxHttpVersion")
-
 package rxhttp.internal
 
 /**

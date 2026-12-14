@@ -1,7 +1,8 @@
 package com.rxhttp.compiler.ksp
 
+import com.rxhttp.compiler.commonSources
+
 import com.google.devtools.ksp.KspExperimental
-import com.google.devtools.ksp.getAnnotationsByType
 import com.google.devtools.ksp.getDeclaredFunctions
 import com.google.devtools.ksp.isAbstract
 import com.google.devtools.ksp.isConstructor
@@ -21,7 +22,6 @@ import com.squareup.kotlinpoet.ANY
 import com.squareup.kotlinpoet.FileSpec
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier
-import com.squareup.kotlinpoet.ParameterizedTypeName
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.STRING
 import com.squareup.kotlinpoet.TypeSpec
@@ -53,8 +53,7 @@ class ParamsVisitor(
     override fun visitClassDeclaration(classDeclaration: KSClassDeclaration, data: Unit) {
         try {
             classDeclaration.checkParamsValidClass(resolver)
-            val annotations = classDeclaration.getAnnotationsByType(Param::class)
-            val name = annotations.firstOrNull()?.methodName
+            val name = classDeclaration.annotation(Param::class.java.name)?.stringArgument("methodName")
             // 拒绝缺失或空白的注解名称。
             if (name.isNullOrBlank()) {
                 val msg = "methodName() in @${Param::class.java.simpleName} for class " +
@@ -100,7 +99,7 @@ class ParamsVisitor(
                         // 首个字符串参数可用作地址模板。
                         if (index == 0 && it.type == STRING) {
                             "format(${it.name}, *formatArgs)"
-                        // 可变参数转发时使用展开运算符。
+                        // 可变参数需要展开后再转发。
                         } else if (it.isVararg()) "*${it.name}" else it.name
                     }
                 // 首个字符串参数支持地址格式化。
@@ -108,7 +107,8 @@ class ParamsVisitor(
                     parameterSpecs.add(newParameterSpec("formatArgs", ANY, true, KModifier.VARARG))
                 }
                 FunSpec.builder(key)
-                    .jvmStatic()
+                    // 仅为 JVM 调用方生成静态入口。
+                    .apply { if (!commonSources) jvmStatic() }
                     .addParameters(parameterSpecs)
                     .addTypeVariables(rxHttpTypeNames)
                     .addStatement(methodBody, rxHttpParamName, param)
@@ -126,16 +126,8 @@ class ParamsVisitor(
                 "rxhttp.wrapper.param.JsonArrayParam" -> rxhttpKClass.peerClass("RxHttpJsonArrayParam")
                 "rxhttp.wrapper.param.NoBodyParam" -> rxhttpKClass.peerClass("RxHttpNoBodyParam")
                 else -> {
-                    val typeName = superclass?.toTypeName()
-                    // 保留请求体基类的泛型关系。
-                    if ((typeName as? ParameterizedTypeName)?.rawType?.toString() == "rxhttp.wrapper.param.AbstractBodyParam") {
-                        prefix = "param."
-                        rxhttpKClass.peerClass("RxHttpAbstractBodyParam")
-                            .parameterizedBy(param, rxHttpParamName)
-                    } else {
-                        prefix = "param."
-                        rxhttpKClass.parameterizedBy(param, rxHttpParamName)
-                    }
+                    prefix = "param."
+                    rxhttpKClass.parameterizedBy(param, rxHttpParamName)
                 }
             }
             val rxHttpPostCustomFun = ArrayList<FunSpec>()
@@ -148,7 +140,7 @@ class ParamsVisitor(
             ksClass.getDeclaredFunctions().filter {
                 it.isPublic() && !it.isConstructor() &&
                         Modifier.OVERRIDE !in it.modifiers &&
-                        it.getAnnotationsByType(Override::class).firstOrNull() == null
+                        it.annotation("java.lang.Override") == null
             }.forEach { ksFunction ->
                 val returnType = ksFunction.returnType?.toTypeName().let {
                     // 保留链式调用的返回类型。
@@ -206,7 +198,6 @@ class ParamsVisitor(
                     """
                     Github
                     https://github.com/liujingxing/rxhttp
-                    https://github.com/liujingxing/rxlife
                 """.trimIndent()
                 )
                 .addOriginatingKSFile(ksClass.containingFile!!)

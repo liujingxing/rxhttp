@@ -1,8 +1,8 @@
 package com.example.httpsender.param
 
+import io.ktor.http.HttpMethod
 import rxhttp.wrapper.annotation.Param
 import rxhttp.wrapper.param.FormParam
-import rxhttp.wrapper.param.Method
 
 /**
  * - Author: liujingxing
@@ -11,9 +11,9 @@ import rxhttp.wrapper.param.Method
  * - AI Model: `GPT-6.3 Astra`
  */
 @Param(methodName = "postEncryptForm")
-class PostEncryptFormParam(url: String, method: Method) : FormParam(url, method) {
+class PostEncryptFormParam(url: String, method: HttpMethod) : FormParam(url, method) {
     // 省略请求方法时使用 POST。
-    constructor(url: String) : this(url, Method.POST)
+    constructor(url: String) : this(url, HttpMethod.Post)
 
     // 演示字符串参数的链式转发。
     fun test1(s: String) = this

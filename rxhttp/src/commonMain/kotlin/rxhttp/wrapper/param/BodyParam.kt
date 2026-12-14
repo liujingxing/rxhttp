@@ -1,50 +1,68 @@
 package rxhttp.wrapper.param
 
-import okhttp3.RequestBody
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.Url
+import io.ktor.http.content.OutgoingContent
+import io.ktor.util.reflect.TypeInfo
+import io.ktor.util.reflect.typeInfo
+import io.ktor.util.sha1
+import io.ktor.utils.io.ByteReadChannel
+import kotlinx.io.Source
+import rxhttp.internal.jsonString
+import rxhttp.wrapper.cache.CacheMode
 
 /**
- * User: ljx
- * Date: 2019-09-11
- * Time: 11:52
- *
- * @param url    request url
- * @param method [Method.POST]、[Method.PUT]、[Method.DELETE]、[Method.PATCH]
+ * - Author: liujingxing
+ * - Date: 2026-12-11 18:04:21 (UTC+08:00)
+ * - AI Tool: OpenAI Codex
+ * - AI Model: `GPT-6.3 Astra`
  */
-class BodyParam(
-    url: String,
-    method: Method,
-) : AbstractBodyParam<BodyParam>(url, method) {
-
-    //Content-Type: application/json; charset=utf-8
+class BodyParam(url: String, method: HttpMethod) : AbstractBodyParam<BodyParam>(url, method) {
     private var body: Any? = null
-    //The Content-Type depends on the RequestBody
-    private var requestBody: RequestBody? = null
+    private lateinit var type: TypeInfo
 
-    // 指定请求正文。
-    fun setBody(value: Any): BodyParam {
+    // 在泛型擦除前保存完整类型，供 Ktor 序列化集合和模型。
+    inline fun <reified T : Any> setBody(value: T): BodyParam = setBody(value, typeInfo<T>())
+
+    // 动态调用方也可以显式传递类型。
+    fun setBody(value: Any, type: TypeInfo): BodyParam = apply {
         body = value
-        requestBody = null
-        return this
+        this.type = type
     }
 
-    // 指定请求正文。
-    fun setBody(requestBody: RequestBody): BodyParam {
-        this.requestBody = requestBody
-        body = null
-        return this
+    // 返回原始对象，发送前不预先编码。
+    override fun getRequestBody(): Any = checkNotNull(body) { "Call setBody before sending this request" }
+
+    // 读取设置正文时保存的类型。
+    protected override fun bodyType(value: Any): TypeInfo = type
+
+    // 缓存查询在发送前执行，流式正文不能为了生成键提前读取。
+    override fun cacheKeyFactory(url: Url): (Set<String>) -> String {
+        val urlKey = super.cacheKeyFactory(url)
+        val value = getRequestBody()
+        val mediaType = getHeader(HttpHeaders.ContentType) ?: (value as? OutgoingContent)?.contentType ?: ""
+        val methodName = method.value
+        val bodyType = type.kotlinType
+        // 已显式启用缓存的流式请求在构建时即提示缺少键。
+        val streaming = value is ByteReadChannel || value is Source ||
+            (value is OutgoingContent && value !is OutgoingContent.ByteArrayContent && value !is OutgoingContent.NoContent)
+        val message = "Set an explicit cache key for streaming bodies with setCacheKey()"
+        check(!streaming || cacheMode == CacheMode.ONLY_NETWORK) { message }
+        return { excluded ->
+            // 只有客户端启用缓存才读取可重复使用的正文并计算摘要。
+            check(!streaming) { message }
+            val bytes = when (value) {
+                is OutgoingContent.ByteArrayContent -> value.bytes()
+                is OutgoingContent.NoContent -> byteArrayOf()
+                is ByteArray -> value
+                is String -> value.encodeToByteArray()
+                else -> jsonString(value, bodyType).encodeToByteArray()
+            }
+            "$methodName ${urlKey(excluded)}\n$mediaType\n${sha1(bytes).toHexString()}"
+        }
     }
 
-    // 获取待发送的请求体。
-    override fun getRequestBody(): RequestBody {
-        // 对象需要通过转换器序列化，原始 RequestBody 可直接使用。
-        if (body != null) requestBody = convert(body)
-        return requestBody ?: throw NullPointerException("requestBody cannot be null, please call the setBody series methods")
-    }
-
-    // 原始请求体不接收键值字段，保持链式调用。
-    override fun add(key: String?, value: Any?): BodyParam {
-        key!!
-        value!!
-        return this
-    }
+    // 原始正文不合并键值参数，保留链式调用。
+    override fun add(key: String, value: Any?) = this
 }

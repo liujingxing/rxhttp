@@ -1,19 +1,16 @@
 package rxhttp
 
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.single
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
-import rxhttp.wrapper.CallFactory
-import rxhttp.wrapper.callback.IConverter
-import rxhttp.wrapper.converter.GsonConverter
-import rxhttp.wrapper.intercept.CacheInterceptor
-import rxhttp.wrapper.cache.CacheMode
-import rxhttp.wrapper.cache.CacheStrategy
+import rxhttp.wrapper.RequestFactory
+import rxhttp.wrapper.http.toHttpStatement
+import rxhttp.wrapper.param.Param
 import java.io.IOException
 
 /**
@@ -34,6 +31,34 @@ class AwaitContractTest {
         assertNull(task.retry(5) { false }.tryAwait())
         assertEquals(4, calls)
         assertEquals(42, task.onErrorReturnItem(42).await())
+    }
+
+    // 重复等待和并发等待都应获得独立的执行次数。
+    @Test
+    fun independentBudgets() = runBlocking {
+        var calls = 0
+        val failure = IOException("offline")
+        val retrying = newAwait<Int> { yield(); calls++; throw failure }.retry(2)
+        val failures = List(2) { async { retrying.awaitResult().exceptionOrNull() } }.awaitAll()
+        failures.forEach { assertSame(failure, it) }
+        assertEquals(6, calls)
+        assertSame(failure, retrying.awaitResult().exceptionOrNull())
+        assertEquals(9, calls)
+
+        var repeats = 0
+        val repeated = newAwait { ++repeats }.repeat(3)
+        assertEquals(3, repeated.await())
+        assertEquals(6, repeated.await())
+    }
+
+    // 同步失败且没有延时时，重试次数不受调用栈深度限制。
+    @Test
+    fun immediateFailures() = runBlocking {
+        val failure = IOException("offline")
+        var calls = 0
+        val task = newAwait<Int> { calls++; throw failure }
+        assertSame(failure, task.retry(10_000).awaitResult().exceptionOrNull())
+        assertEquals(10_001, calls)
     }
 
     // 结果达到停止条件时终止重复执行，并检查每轮回调顺序。
@@ -68,27 +93,26 @@ class AwaitContractTest {
     // 每次收集都创建新请求，并分别验证普通、无正文及失败响应。
     @Test
     fun coldFlow() = runBlocking {
-        MockWebServer().use { server ->
-            server.enqueue(MockResponse().setBody("first"))
-            server.enqueue(MockResponse().setBody("second"))
-            server.enqueue(MockResponse().setResponseCode(204))
-            server.enqueue(MockResponse().setResponseCode(400).setBody("bad"))
-            val client = OkHttpClient.Builder()
-                .addInterceptor(CacheInterceptor(CacheStrategy(CacheMode.ONLY_NETWORK))).build()
-            val request = Request.Builder().url(server.url("/"))
-                .tag(IConverter::class.java, GsonConverter.create()).build()
-            val factory = object : CallFactory {
-                // 为每次执行提供尚未消费的调用。
-                override fun newCall() = client.newCall(request)
+        var count = 0
+        val engine = MockEngine {
+            // 按收集次数依次返回两次成功、无正文及错误响应。
+            when (++count) {
+                1 -> respond("first")
+                2 -> respond("second")
+                3 -> respond("", HttpStatusCode.NoContent)
+                else -> respond("bad", HttpStatusCode.BadRequest)
             }
+        }
+        HttpClient(engine).use { client ->
+            val factory = RequestFactory { Param.get("https://example.test/").buildRequest().toHttpStatement(client, it) }
             val flow = factory.toFlowString()
-            assertEquals(0, server.requestCount)
+            assertEquals(0, count)
             assertEquals("first", flow.single())
             assertEquals("second", flow.single())
-            assertNull(factory.toAwaitString().toAwaitOkResponse().await().body())
-            val error = flow.toFlowOkResponse().single()
+            assertNull(factory.toAwaitString().toAwaitRxHttpResponse().await().body())
+            val error = flow.toFlowRxHttpResponse().single()
             assertEquals(400, error.code())
-            assertEquals("bad", error.errorBody()!!.string())
+            assertEquals("bad", error.errorBody()!!.decodeToString())
         }
     }
 
@@ -108,20 +132,11 @@ class AwaitContractTest {
         assertSame(wrapped, caught)
     }
 
-    // 参数校验和解析器能力检查必须先于实际网络调用。
+    // 非法缓冲区容量必须在收集前被拒绝；零间隔允许逐次上报。
     @Test
     fun progressGuards() {
-        val factory = object : CallFactory {
-            // 此处不应创建请求，确保校验失败时没有网络副作用。
-            override fun newCall(): okhttp3.Call = error("unexpected call")
-        }
-        val flow = factory.toFlowString()
-        // 只检查构建结果，收集 Flow 会掩盖延迟到请求阶段才抛出的异常。
-        val invalidCapacity = runCatching { flow.toFlowProgress(capacity = 1) }
-        val invalidPeriod = runCatching { flow.toFlowProgress(minPeriod = 0) }
-        val unsupported = runCatching { flow.toFlowProgress() }
-        assertTrue(invalidCapacity.exceptionOrNull() is IllegalArgumentException)
-        assertTrue(invalidPeriod.exceptionOrNull() is IllegalArgumentException)
-        assertTrue(unsupported.exceptionOrNull() is UnsupportedOperationException)
+        val flow = RequestFactory { error("unexpected call") }.toFlowString()
+        assertThrows(IllegalArgumentException::class.java) { flow.toFlowProgress(capacity = -3) }
+        assertNotNull(flow.toFlowProgress(capacity = 1, minPeriod = 0))
     }
 }

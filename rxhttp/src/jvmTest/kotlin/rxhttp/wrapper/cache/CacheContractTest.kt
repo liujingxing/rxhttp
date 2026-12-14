@@ -1,18 +1,22 @@
 package rxhttp.wrapper.cache
 
-import okhttp3.Cookie
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.plugin
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.url
+import io.ktor.http.Cookie
+import io.ktor.http.Url
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import rxhttp.wrapper.cookie.CookieStore
-import rxhttp.wrapper.cookie.ICookieJar
-import rxhttp.wrapper.utils.CacheUtil
+import rxhttp.wrapper.http.RequestOptions
+import rxhttp.wrapper.http.requestOptions
+import rxhttp.wrapper.http.toHttpStatement
 
 /**
  * - Author: liujingxing
@@ -33,43 +37,47 @@ class CacheContractTest {
         copy.cacheMode = CacheMode.ONLY_NETWORK
         assertEquals(CacheMode.ONLY_CACHE, original.cacheMode)
         assertThrows(IllegalArgumentException::class.java) { copy.cacheValidTime = 0 }
-        assertNull(CacheUtil.excludeCacheKey(null as Map<String, String>?))
+        assertThrows(IllegalArgumentException::class.java) { CacheStrategy(CacheMode.ONLY_CACHE, -1) }
     }
 
-    // 内存 Cookie 仅匹配当前主机下的适用路径，删除后不应再发送。
+    // Cookie 仅匹配同一主机和路径，删除后不再返回。
     @Test
-    fun cookieScope() {
-        val url = "https://example.org/app/home".toHttpUrl()
-        val store: ICookieJar = CookieStore()
-        val cookie = Cookie.Builder().name("id").value("1").domain(url.host).path("/app").build()
-        store.saveFromResponse(url, listOf(cookie))
-        assertEquals(listOf(cookie), store.loadForRequest(url))
-        assertTrue(store.loadForRequest(url.resolve("/other")!!).isEmpty())
+    fun cookieScope() = runBlocking {
+        val store = CookieStore()
+        val url = Url("https://example.org/app/home")
+        store.addCookie(url, Cookie("id", "1", path = "/app"))
+        assertEquals("1", store.get(url).single().value)
+        assertTrue(store.get(Url("https://example.org/other")).isEmpty())
+        assertTrue(store.get(Url("https://other.org/app")).isEmpty())
         store.removeCookie(url)
-        assertTrue(store.loadForRequest(url).isEmpty())
-        assertThrows(IllegalArgumentException::class.java) { CookieStore(null, false) }
+        assertTrue(store.get(url).isEmpty())
     }
 
-    // 完整读取网络正文后才能提交磁盘快照，并验证协商字段与缓存键。
+    // 用新实例重新读取磁盘条目，校验删除和清空的作用范围。
     @Test
-    fun diskRoundTrip() {
-        MockWebServer().use { server ->
-            server.enqueue(MockResponse().addHeader("Vary", "Accept-Language").setBody("cached"))
-            val request = Request.Builder().url(server.url("/page")).header("Accept-Language", "zh").build()
-            CacheManager(folder.newFolder(), 1024 * 1024L).use { manager ->
-                val cache: InternalCache = manager.internalCache
-                assertNull(cache.get(request, "page"))
-                OkHttpClient().newCall(request).execute().use { response ->
-                    val vary = HeadersVary.varyHeaders(response)
-                    assertTrue(HeadersVary.varyMatches(response, vary, request))
-                    val other = request.newBuilder().header("Accept-Language", "en").build()
-                    assertFalse(HeadersVary.varyMatches(response, vary, other))
-                    cache.put(response, "page").use { assertEquals("cached", it.body.string()) }
-                }
-                manager.flush()
-                cache.get(request, "page")!!.use { assertEquals("cached", it.body.string()) }
-                cache.remove("page")
-                assertNull(cache.get(request, "page"))
+    fun diskRoundTrip() = runBlocking {
+        val path = folder.newFolder().path
+        val request = HttpRequestBuilder().apply { url("https://example.org/api") }
+        HttpClient(MockEngine { respond("persisted") }) {
+            install(RxHttpCache) {
+                directory = path
+                maxSize = 65536
+            }
+        }.use { client ->
+            // 仅读缓存模式不会调用网络端。
+            suspend fun HttpClient.read(key: String, mode: CacheMode): String {
+                request.requestOptions = RequestOptions(cacheStrategy = CacheStrategy(mode), cacheKey = key)
+                return request.toHttpStatement(this).body<String>()
+            }
+            client.read("a", CacheMode.NETWORK_SUCCESS_WRITE_CACHE)
+            client.read("b", CacheMode.NETWORK_SUCCESS_WRITE_CACHE)
+            client.config { }.use { reopened ->
+                val restored = reopened.plugin(RxHttpCache).store
+                restored.remove("a")
+                assertTrue(restored.size() > 0)
+                assertEquals("persisted", reopened.read("b", CacheMode.ONLY_CACHE))
+                restored.removeAll()
+                assertEquals(0L, restored.size())
             }
         }
     }

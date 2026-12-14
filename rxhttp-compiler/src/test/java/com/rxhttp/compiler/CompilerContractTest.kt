@@ -27,17 +27,27 @@ class CompilerContractTest {
     // 验证 KSP 可发现编译器，且注解保留在编译产物中。
     @Test
     fun annotationRegistration() {
-        val annotations = setOf(Converter::class.java, DefaultDomain::class.java,
-            Domain::class.java, OkClient::class.java, Param::class.java, Parser::class.java)
+        val annotations = setOf(DefaultDomain::class.java,
+            Domain::class.java, KtorClient::class.java, Param::class.java, Parser::class.java)
         val providers = ServiceLoader.load(SymbolProcessorProvider::class.java, KspProvider::class.java.classLoader)
         assertTrue(providers.any { it is KspProvider })
         annotations.forEach { assertEquals(RetentionPolicy.CLASS, it.getAnnotation(Retention::class.java)?.value) }
         assertEquals("rxhttp.wrapper.param", defaultPackageName)
     }
 
-    // 版本比较覆盖不同长度的版本号。
+    // 公共和 JVM 源码统一使用 KType，测试结束后恢复生成上下文。
     @Test
-    fun compareVersions() {
+    fun platformSelection() {
+        val previous = commonSources
+        try {
+            val types = listOf(TypeVariableName("T"))
+            commonSources = true
+            assertEquals("typeOf<T>()", types.getTypeOfString())
+            commonSources = false
+            assertEquals("typeOf<T>()", types.getTypeOfString())
+        } finally {
+            commonSources = previous
+        }
         assertTrue("3.10.0".versionCompare("3.9.0") > 0)
         assertTrue("3.1".versionCompare("3.1.0") < 0)
         assertEquals(0, "3.1".versionCompare("3.1"))
@@ -63,6 +73,6 @@ class CompilerContractTest {
         assertEquals("", emptyList<TypeVariableName>().getTypeVariableString())
         val types = listOf(TypeVariableName("T"), TypeVariableName("R"))
         assertEquals("<T, R>", types.getTypeVariableString())
-        assertEquals("javaTypeOf<T>(), javaTypeOf<R>()", types.getTypeOfString())
+        assertEquals("typeOf<T>(), typeOf<R>()", types.getTypeOfString())
     }
 }

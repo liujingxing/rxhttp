@@ -5,6 +5,7 @@ import com.google.devtools.ksp.processing.CodeGenerator
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.symbol.KSFile
 import com.rxhttp.compiler.RxHttp
+import com.rxhttp.compiler.commonSources
 import com.rxhttp.compiler.rxHttpPackage
 import com.rxhttp.compiler.rxhttpKClass
 import com.squareup.kotlinpoet.ANY
@@ -15,16 +16,17 @@ import com.squareup.kotlinpoet.FileSpec
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.LIST
+import com.squareup.kotlinpoet.LambdaTypeName
+import com.squareup.kotlinpoet.UNIT
 import com.squareup.kotlinpoet.LONG
 import com.squareup.kotlinpoet.MAP
 import com.squareup.kotlinpoet.ParameterSpec
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
+import com.squareup.kotlinpoet.MemberName
 import com.squareup.kotlinpoet.STRING
 import com.squareup.kotlinpoet.TypeSpec
 import com.squareup.kotlinpoet.TypeVariableName
-import com.squareup.kotlinpoet.WildcardTypeName
-import com.squareup.kotlinpoet.asClassName
 import com.squareup.kotlinpoet.jvm.jvmOverloads
 import com.squareup.kotlinpoet.jvm.jvmStatic
 import com.squareup.kotlinpoet.ksp.writeTo
@@ -37,8 +39,7 @@ class RxHttpGenerator(
 
     var paramsVisitor: ParamsVisitor? = null
     var domainVisitor: DomainVisitor? = null
-    var converterVisitor: ConverterVisitor? = null
-    var okClientVisitor: OkClientVisitor? = null
+    var ktorClientVisitor: KtorClientVisitor? = null
     var defaultDomainVisitor: DefaultDomainVisitor? = null
 
     //生成RxHttp类
@@ -50,30 +51,15 @@ class RxHttpGenerator(
         val typeVariableP = TypeVariableName("P", paramClassName.parameterizedBy("P"))      //泛型P
         val typeVariableR = TypeVariableName("R", rxhttpKClass.parameterizedBy("P", "R")) //泛型R
 
-        val okHttpClient = ClassName("okhttp3", "OkHttpClient")
-        val requestName = okHttpClient.peerClass("Request")
-        val headerName = okHttpClient.peerClass("Headers")
-        val headerBuilderName = okHttpClient.peerClass("Headers.Builder")
-        val cacheControlName = okHttpClient.peerClass("CacheControl")
-        val callName = okHttpClient.peerClass("Call")
-
-        val timeUnitName = ClassName("java.util.concurrent", "TimeUnit")
-
+        val httpClient = ClassName("io.ktor.client", "HttpClient")
+        val requestName = ClassName("io.ktor.client.request", "HttpRequestBuilder")
+        val statementName = ClassName("io.ktor.client.statement", "HttpStatement")
+        val headerName = ClassName("io.ktor.http", "Headers")
+        val headerBuilderName = headerName.peerClass("HeadersBuilder")
         val rxHttpPluginsName = ClassName("rxhttp", "RxHttpPlugins")
-        val converterName = ClassName("rxhttp.wrapper.callback", "IConverter")
-        val logUtilName = ClassName("rxhttp.wrapper.utils", "LogUtil")
-        val logInterceptor = ClassName("rxhttp.wrapper.intercept", "LogInterceptor")
-        val cacheInterceptorName = logInterceptor.peerClass("CacheInterceptor")
-        val rangeInterceptor = logInterceptor.peerClass("RangeInterceptor")
         val cacheModeName = ClassName("rxhttp.wrapper.cache", "CacheMode")
         val cacheStrategyName = cacheModeName.peerClass("CacheStrategy")
-        val downloadOffSizeName = ClassName("rxhttp.wrapper.entity", "DownloadOffSize")
-        val outputStreamFactory = converterName.peerClass("OutputStreamFactory")
-
-        val t = TypeVariableName("T")
-        val className = Class::class.asClassName()
-        val superT = WildcardTypeName.consumerOf(t)
-        val classSuperTName = className.parameterizedBy(superT)
+        val t = TypeVariableName("T", ANY)
 
         val wildcard = TypeVariableName("*")
         val listName = LIST.parameterizedBy("*")
@@ -90,33 +76,9 @@ class RxHttpGenerator(
 
         val propertySpecs = mutableListOf<PropertySpec>()
 
-        PropertySpec.builder("connectTimeoutMillis", LONG, KModifier.PRIVATE)
-            .initializer("0L")
+        PropertySpec.builder("client", httpClient.copy(nullable = true), KModifier.PRIVATE)
             .mutable(true)
-            .build()
-            .let { propertySpecs.add(it) }
-
-        PropertySpec.builder("readTimeoutMillis", LONG, KModifier.PRIVATE)
-            .initializer("0L")
-            .mutable(true)
-            .build()
-            .let { propertySpecs.add(it) }
-
-        PropertySpec.builder("writeTimeoutMillis", LONG, KModifier.PRIVATE)
-            .initializer("0L")
-            .mutable(true)
-            .build()
-            .let { propertySpecs.add(it) }
-
-        PropertySpec.builder("converter", converterName, KModifier.PRIVATE)
-            .mutable(true)
-            .initializer("%T.getConverter()", rxHttpPluginsName)
-            .build()
-            .let { propertySpecs.add(it) }
-
-        PropertySpec.builder("okClient", okHttpClient, KModifier.PRIVATE)
-            .mutable(true)
-            .initializer("%T.getOkHttpClient()", rxHttpPluginsName)
+            .initializer("null")
             .build()
             .let { propertySpecs.add(it) }
 
@@ -137,7 +99,6 @@ class RxHttpGenerator(
             .build()
 
         PropertySpec.builder("url", STRING)
-            .addAnnotation(getJvmName("getUrl"))
             .getter(getUrlFun)
             .build()
             .let { propertySpecs.add(it) }
@@ -147,121 +108,51 @@ class RxHttpGenerator(
             .build()
 
         PropertySpec.builder("simpleUrl", STRING)
-            .addAnnotation(getJvmName("getSimpleUrl"))
             .getter(simpleUrlFun)
             .build()
             .let { propertySpecs.add(it) }
 
         val headersFun = FunSpec.getterBuilder()
-            .addStatement("return param.getHeaders()!!")
+            .addStatement("return param.headers")
             .build()
 
         PropertySpec.builder("headers", headerName)
-            .addAnnotation(getJvmName("getHeaders"))
             .getter(headersFun)
             .build()
             .let { propertySpecs.add(it) }
 
         val headersBuilderFun = FunSpec.getterBuilder()
-            .addStatement("return param.getHeadersBuilder()")
+            .addStatement("return param.headersBuilder")
             .build()
 
         PropertySpec.builder("headersBuilder", headerBuilderName)
-            .addAnnotation(getJvmName("getHeadersBuilder"))
             .getter(headersBuilderFun)
             .build()
             .let { propertySpecs.add(it) }
 
         val cacheStrategyFun = FunSpec.getterBuilder()
-            .addStatement("return param.getCacheStrategy()")
+            .addStatement("return param.cacheStrategy")
             .build()
 
         PropertySpec.builder("cacheStrategy", cacheStrategyName)
-            .addAnnotation(getJvmName("getCacheStrategy"))
             .getter(cacheStrategyFun)
             .build()
             .let { propertySpecs.add(it) }
 
-        val okClientFun = FunSpec.getterBuilder()
-            .addCode(
-                """
-                if (_okHttpClient != null) return _okHttpClient!!
-                val okClient = this.okClient
-                var builder: OkHttpClient.Builder? = null
-                
-                if (%T.isDebug()) {
-                    val b = builder ?: okClient.newBuilder().also { builder = it }
-                    b.addInterceptor(%T(okClient))
-                }
-                
-                if (connectTimeoutMillis != 0L) {
-                    val b = builder ?: okClient.newBuilder().also { builder = it }
-                    b.connectTimeout(connectTimeoutMillis, %T.MILLISECONDS)
-                }
-                
-                if (readTimeoutMillis != 0L) {
-                    val b = builder ?: okClient.newBuilder().also { builder = it }
-                    b.readTimeout(readTimeoutMillis, %T.MILLISECONDS)
-                }
-
-                if (writeTimeoutMillis != 0L) {
-                    val b = builder ?: okClient.newBuilder().also { builder = it }
-                    b.writeTimeout(writeTimeoutMillis, %T.MILLISECONDS)
-                }
-                
-                if (param.getCacheMode() != CacheMode.ONLY_NETWORK) {
-                    val b = builder ?: okClient.newBuilder().also { builder = it }
-                    b.addInterceptor(%T(cacheStrategy))
-                }
-
-                _okHttpClient = builder?.build() ?: okClient
-                return _okHttpClient!!
-                """.trimIndent(),
-                logUtilName,
-                logInterceptor,
-                timeUnitName,
-                timeUnitName,
-                timeUnitName,
-                cacheInterceptorName
-            )
-            .build()
-
-
-        PropertySpec.builder("_okHttpClient", okHttpClient.copy(true), KModifier.PRIVATE)
-            .mutable(true)
-            .initializer("null")
+        PropertySpec.builder("httpClient", httpClient)
+            .getter(FunSpec.getterBuilder().addStatement("return client ?: %T.getHttpClient()", rxHttpPluginsName).build())
             .build()
             .let { propertySpecs.add(it) }
 
-        PropertySpec.builder("okHttpClient", okHttpClient)
-            .addAnnotation(getJvmName("getOkHttpClient"))
-            .getter(okClientFun)
-            .build()
-            .let { propertySpecs.add(it) }
-
-        FunSpec.builder("connectTimeout")
-            .addParameter("connectTimeout", LONG)
-            .addStatement("connectTimeoutMillis = connectTimeout")
-            .addStatement("return self()")
-            .returns(typeVariableR)
-            .build()
-            .let { methodList.add(it) }
-
-        FunSpec.builder("readTimeout")
-            .addParameter("readTimeout", LONG)
-            .addStatement("readTimeoutMillis = readTimeout")
-            .addStatement("return self()")
-            .returns(typeVariableR)
-            .build()
-            .let { methodList.add(it) }
-
-        FunSpec.builder("writeTimeout")
-            .addParameter("writeTimeout", LONG)
-            .addStatement("writeTimeoutMillis = writeTimeout")
-            .addStatement("return self()")
-            .returns(typeVariableR)
-            .build()
-            .let { methodList.add(it) }
+        for (timeout in listOf("connectTimeout", "readTimeout", "requestTimeout")) {
+            FunSpec.builder(timeout)
+                .addParameter(timeout, LONG)
+                .addStatement("param.set%LMillis(%L)", timeout.replaceFirstChar { it.uppercase() }, timeout)
+                .addStatement("return self()")
+                .returns(typeVariableR)
+                .build()
+                .let { methodList.add(it) }
+        }
 
         val methodMap = LinkedHashMap<String, String>()
         methodMap["get"] = "RxHttpNoBodyParam"
@@ -298,12 +189,13 @@ class RxHttpGenerator(
         val companionBuilder = TypeSpec.companionObjectBuilder()
 
         methodMap.forEach { (key, value) ->
-            val methodBuilder = FunSpec.builder(key)
+            // 仅 JVM 工厂对 Java 暴露静态入口。
+            val methodBuilder = FunSpec.builder(key).apply { if (!commonSources) jvmStatic() }
             // 只在GET入口附加地址格式化说明。
             if (key == "get") {
                 methodBuilder.addKdoc(codeBlock, "%d")
             }
-            methodBuilder.jvmStatic()
+            methodBuilder
                 .addParameter("url", STRING)
                 .addParameter("formatArgs", ANY, true, KModifier.VARARG)
                 .addStatement(
@@ -323,7 +215,7 @@ class RxHttpGenerator(
             .addModifiers(KModifier.PRIVATE)
             .addParameter("url", STRING)
             .addParameter("formatArgs", ANY, true, KModifier.VARARG)
-            .addStatement("return if(formatArgs.isEmpty()) url else String.format(url, *formatArgs)")
+            .addStatement("return %M(url, *formatArgs)", MemberName("rxhttp.wrapper.utils", "formatUrl"))
             .returns(STRING)
             .build()
             .let { companionBuilder.addFunction(it) }
@@ -371,10 +263,12 @@ class RxHttpGenerator(
             .build()
 
         FunSpec.builder("setQuery")
-            .jvmOverloads()
+            // 仅 JVM 生成 Java 默认参数重载。
+            .apply { if (!commonSources) jvmOverloads() }
             .addParameter("key", STRING)
             .addParameter("value", ANY, true)
             .addParameter(isAddParam)
+            // 查询项替换遵循调用方开关。
             .addStatement("if (add) param.setQuery(key, value)")
             .addStatement("return self()")
             .returns(typeVariableR)
@@ -382,10 +276,12 @@ class RxHttpGenerator(
             .let { methodList.add(it) }
 
         FunSpec.builder("setEncodedQuery")
-            .jvmOverloads()
+            // 仅 JVM 生成 Java 默认参数重载。
+            .apply { if (!commonSources) jvmOverloads() }
             .addParameter("key", STRING)
             .addParameter("value", ANY, true)
             .addParameter(isAddParam)
+            // 关闭时保留原编码值。
             .addStatement("if (add) param.setEncodedQuery(key, value)")
             .addStatement("return self()")
             .returns(typeVariableR)
@@ -417,10 +313,12 @@ class RxHttpGenerator(
             .let { methodList.add(it) }
 
         FunSpec.builder("addQuery")
-            .jvmOverloads()
+            // 仅 JVM 生成 Java 默认参数重载。
+            .apply { if (!commonSources) jvmOverloads() }
             .addParameter("key", STRING)
             .addParameter("value", ANY, true)
             .addParameter(isAddParam)
+            // 禁用追加时保持查询串不变。
             .addStatement("if (add) param.addQuery(key, value)")
             .addStatement("return self()")
             .returns(typeVariableR)
@@ -428,10 +326,12 @@ class RxHttpGenerator(
             .let { methodList.add(it) }
 
         FunSpec.builder("addEncodedQuery")
-            .jvmOverloads()
+            // 仅 JVM 生成 Java 默认参数重载。
+            .apply { if (!commonSources) jvmOverloads() }
             .addParameter("key", STRING)
             .addParameter("value", ANY, true)
             .addParameter(isAddParam)
+            // 编码后的参数仍受追加开关控制。
             .addStatement("if (add) param.addEncodedQuery(key, value)")
             .addStatement("return self()")
             .returns(typeVariableR)
@@ -473,40 +373,24 @@ class RxHttpGenerator(
             .let { methodList.add(it) }
 
         FunSpec.builder("addHeader")
-            .jvmOverloads()
+            // 仅 JVM 生成 Java 默认参数重载。
+            .apply { if (!commonSources) jvmOverloads() }
             .addParameter("line", STRING)
             .addParameter(isAddParam)
+            // 按需解析整行请求头。
             .addStatement("if (add) param.addHeader(line)")
             .addStatement("return self()")
             .returns(typeVariableR)
             .build()
             .let { methodList.add(it) }
 
-        FunSpec.builder("addNonAsciiHeader")
-            .addKdoc("Add a header with the specified name and value. Does validation of header names, allowing non-ASCII values.")
-            .addParameter("key", STRING)
-            .addParameter("value", STRING)
-            .addStatement("param.addNonAsciiHeader(key, value)")
-            .addStatement("return self()")
-            .returns(typeVariableR)
-            .build()
-            .let { methodList.add(it) }
-
-        FunSpec.builder("setNonAsciiHeader")
-            .addKdoc("Set a header with the specified name and value. Does validation of header names, allowing non-ASCII values.")
-            .addParameter("key", STRING)
-            .addParameter("value", STRING)
-            .addStatement("param.setNonAsciiHeader(key, value)")
-            .addStatement("return self()")
-            .returns(typeVariableR)
-            .build()
-            .let { methodList.add(it) }
-
         FunSpec.builder("addHeader")
-            .jvmOverloads()
+            // 仅 JVM 生成 Java 默认参数重载。
+            .apply { if (!commonSources) jvmOverloads() }
             .addParameter("key", STRING)
             .addParameter("value", STRING)
             .addParameter(isAddParam)
+            // 按需追加指定请求头。
             .addStatement("if (add) param.addHeader(key, value)")
             .addStatement("return self()")
             .returns(typeVariableR)
@@ -551,7 +435,8 @@ class RxHttpGenerator(
             .build()
 
         FunSpec.builder("setRangeHeader")
-            .jvmOverloads()
+            // 仅 JVM 生成 Java 默认参数重载。
+            .apply { if (!commonSources) jvmOverloads() }
             .addParameter("startIndex", LONG)
             .addParameter(endIndex)
             .addStatement("return setRangeHeader(startIndex, endIndex, false)")
@@ -581,11 +466,9 @@ class RxHttpGenerator(
             .addParameter("connectLastProgress", BOOLEAN)
             .addCode(
                 """
-                param.setRangeHeader(startIndex, endIndex)
-                if (connectLastProgress && startIndex >= 0)
-                    param.tag(DownloadOffSize::class.java, %T(startIndex))
+                param.setRangeHeader(startIndex, endIndex, connectLastProgress)
                 return self()
-                """.trimIndent(), downloadOffSizeName
+                """.trimIndent()
             )
             .returns(typeVariableR)
             .build()
@@ -621,22 +504,6 @@ class RxHttpGenerator(
             .build()
             .let { methodList.add(it) }
 
-        FunSpec.builder("setDecoderEnabled")
-            .addKdoc(
-                """
-                设置单个接口是否需要对Http返回的数据进行解码/解密,
-                即是否回调[RxHttpPlugins.setResultDecoder]方法设置的接口, 默认为true
-                """.trimIndent()
-            )
-            .addParameter("enabled", BOOLEAN)
-            .addStatement(
-                "param.addHeader(%T.DATA_DECRYPT, enabled.toString())", paramClassName
-            )
-            .addStatement("return self()")
-            .returns(typeVariableR)
-            .build()
-            .let { methodList.add(it) }
-
         FunSpec.builder("isAssemblyEnabled")
             .addStatement("return param.isAssemblyEnabled()")
             .returns(BOOLEAN)
@@ -645,41 +512,31 @@ class RxHttpGenerator(
 
         FunSpec.builder("getHeader")
             .addParameter("key", STRING)
-            .addStatement("return param.getHeader(key)!!")
-            .returns(STRING)
+            .addStatement("return param.getHeader(key)")
+            .returns(STRING.copy(nullable = true))
             .build()
             .let { methodList.add(it) }
 
-        FunSpec.builder("tag")
-            .addParameter("tag", ANY)
-            .addStatement("param.tag(tag)")
+        FunSpec.builder("attribute")
+            .addTypeVariable(t)
+            .addParameter("key", ClassName("io.ktor.util", "AttributeKey").parameterizedBy(t))
+            .addParameter("value", t.copy(nullable = true))
+            .addStatement("param.attribute(key, value)")
             .addStatement("return self()")
             .returns(typeVariableR)
             .build()
             .let { methodList.add(it) }
 
-        FunSpec.builder("tag")
-            .addModifiers(KModifier.OVERRIDE, KModifier.PUBLIC)
-            .addTypeVariable(t)
-            .addParameter("type", classSuperTName)
-            .addParameter("tag", t)
-            .addCode(
-                """
-            param.tag(type, tag)
-            if (type === %T::class.java) {
-                okClient = okClient.newBuilder()
-                    .addInterceptor(%T())
-                    .build()
-            }
-            return self()
-            """.trimIndent(), outputStreamFactory, rangeInterceptor
-            )
+        FunSpec.builder("cacheControl")
+            .addParameter("cacheControl", STRING)
+            .addStatement("param.cacheControl(cacheControl)")
+            .addStatement("return self()")
             .returns(typeVariableR)
             .build()
             .let { methodList.add(it) }
 
         FunSpec.builder("cacheControl")
-            .addParameter("cacheControl", cacheControlName)
+            .addParameter("cacheControl", ClassName("io.ktor.http", "CacheControl"))
             .addStatement("param.cacheControl(cacheControl)")
             .addStatement("return self()")
             .returns(typeVariableR)
@@ -710,26 +567,20 @@ class RxHttpGenerator(
             .build()
             .let { methodList.add(it) }
 
-        FunSpec.builder("newCall")
-            .addModifiers(KModifier.OVERRIDE, KModifier.PUBLIC)
-            .addCode(
-                """
-                val request = buildRequest()
-                return okHttpClient.newCall(request)
-                """.trimIndent()
-            )
-            .returns(callName)
+        FunSpec.builder("prepareRequest")
+            .addModifiers(KModifier.OVERRIDE)
+            .addParameter("block", LambdaTypeName.get(receiver = requestName, returnType = UNIT))
+            .addStatement("return buildRequest().%M(httpClient, block)", MemberName("rxhttp.wrapper.http", "toHttpStatement"))
+            .returns(statementName)
             .build()
             .let { methodList.add(it) }
 
         FunSpec.builder("buildRequest")
             .addCode(
                 """
-                if (request == null) {
-                    doOnStart()
-                    request = param.buildRequest()
-                }
-                return request!!
+                request?.let { return it }
+                doOnStart()
+                return param.buildRequest().also { request = it }
                 """.trimIndent()
             )
             .returns(requestName)
@@ -739,48 +590,19 @@ class RxHttpGenerator(
         FunSpec.builder("doOnStart")
             .addModifiers(KModifier.PRIVATE)
             .addKdoc("请求开始前内部调用，用于添加默认域名等操作\n")
-            .addStatement("setConverterToParam(converter)")
             .addStatement("addDefaultDomainIfAbsent()")
             .build()
             .let { methodList.add(it) }
 
-        converterVisitor?.apply {
-            methodList.addAll(getFunList())
-        }
-
-        FunSpec.builder("setConverter")
-            .addParameter("converter", converterName)
-            .addCode(
-                """
-                this.converter = converter
-                return self()
-                """.trimIndent()
-            )
+        FunSpec.builder("setHttpClient")
+            .addParameter("httpClient", httpClient)
+            .addStatement("client = httpClient")
+            .addStatement("return self()")
             .returns(typeVariableR)
             .build()
             .let { methodList.add(it) }
 
-        FunSpec.builder("setConverterToParam")
-            .addKdoc("给Param设置转换器，此方法会在请求发起前，被RxHttp内部调用\n")
-            .addModifiers(KModifier.PRIVATE)
-            .addParameter("converter", converterName)
-            .addStatement("param.tag(IConverter::class.java, converter)")
-            .build()
-            .let { methodList.add(it) }
-
-        FunSpec.builder("setOkClient")
-            .addParameter("okClient", okHttpClient)
-            .addCode(
-                """
-                this.okClient = okClient
-                return self()
-                """.trimIndent()
-            )
-            .returns(typeVariableR)
-            .build()
-            .let { methodList.add(it) }
-
-        okClientVisitor?.apply {
+        ktorClientVisitor?.apply {
             methodList.addAll(getFunList())
         }
 
@@ -850,7 +672,6 @@ class RxHttpGenerator(
                 """
                 Github
                 https://github.com/liujingxing/rxhttp
-                https://github.com/liujingxing/rxlife
                 https://github.com/liujingxing/rxhttp/wiki/FAQ
                 https://github.com/liujingxing/rxhttp/wiki/更新日志
             """.trimIndent()
@@ -866,8 +687,7 @@ class RxHttpGenerator(
         val kSFiles = mutableListOf<KSFile>()
         paramsVisitor?.originatingKSFiles?.let { kSFiles.addAll(it) }
         domainVisitor?.originatingKSFiles?.let { kSFiles.addAll(it) }
-        converterVisitor?.originatingKSFiles?.let { kSFiles.addAll(it) }
-        okClientVisitor?.originatingKSFiles?.let { kSFiles.addAll(it) }
+        ktorClientVisitor?.originatingKSFiles?.let { kSFiles.addAll(it) }
         defaultDomainVisitor?.originatingKSFile?.let { kSFiles.add(it) }
 
         // 没有关联源文件时尝试补入默认源文件。

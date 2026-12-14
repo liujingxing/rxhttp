@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.httpsender.entity.Article
 import com.example.httpsender.entity.PageList
+import com.example.httpsender.shared.generated.toAwaitResponse
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -14,7 +15,6 @@ import rxhttp.awaitResult
 import rxhttp.retry
 import rxhttp.timeout
 import rxhttp.wrapper.param.RxHttp
-import rxhttp.wrapper.param.toAwaitResponse
 
 /**
  * User: ljx

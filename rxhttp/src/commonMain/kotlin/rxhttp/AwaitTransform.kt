@@ -21,13 +21,8 @@ import kotlin.coroutines.EmptyCoroutineContext
  * Date: 2021/9/18
  * Time: 17:56
  */
-private class SafeAwait<T>(private val block: suspend () -> T) : Await<T> {
-    // 挂起等待请求或上游结果。
-    override suspend fun await(): T = block()
-}
-
 // 将挂起操作包装为延迟执行的任务。
-fun <T> newAwait(block: suspend () -> T): Await<T> = SafeAwait(block)
+fun <T> newAwait(block: suspend () -> T): Await<T> = Await(block)
 
 /**
  * @param times  retry times, default Long.MAX_VALUE Always try again
@@ -38,29 +33,26 @@ fun <T> Await<T>.retry(
     times: Long = Long.MAX_VALUE,
     period: Long = 0,
     test: suspend (Throwable) -> Boolean = { true }
-): Await<T> = object : Await<T> {
-
-    var retryTime = times
-
-    // 挂起等待请求或上游结果。
-    override suspend fun await(): T {
-        return try {
-            this@retry.await()
+): Await<T> = newAwait {
+    // 每次执行独立计数，立即失败时也不递归调用。
+    var remaining = times
+    var result: T
+    while (true) {
+        try {
+            result = this@retry.await()
+            break
         } catch (e: Throwable) {
             e.throwCancellationCause(currentCoroutineContext())
-            val remaining = retryTime  //Remaining retries
-            // 无限次数无需递减计数。
-            if (remaining != Long.MAX_VALUE) {
-                retryTime = remaining - 1
-            }
+            // 保留最后一次失败时的判定回调。
             val pass = test(e)
-            // 仅在仍有配额且条件通过时继续。
-            if (remaining > 0 && pass) {
-                kotlinx.coroutines.delay(period)
-                await()
-            } else throw e
+            // 次数耗尽或回调拒绝时保留原始异常。
+            if (remaining <= 0 || !pass) throw e
+            // 无限次数无需递减。
+            if (remaining != Long.MAX_VALUE) remaining--
+            kotlinx.coroutines.delay(period)
         }
     }
+    result
 }
 
 // 在等待上游结果前执行回调。
@@ -80,28 +72,18 @@ fun <T> Await<T>.repeat(
     times: Long = Long.MAX_VALUE,
     period: Long = 0,
     stop: suspend (T) -> Boolean = { false }
-): Await<T> = object : Await<T> {
-
-    // 无限次数无需消耗配额。
-    var remaining = if (times == Long.MAX_VALUE) Long.MAX_VALUE else times - 1
-
-    // 挂起等待请求或上游结果。
-    override suspend fun await(): T {
-        // 预留最后一次执行，前面各轮满足停止条件时直接返回。
-        while (remaining > 0) {
-            // 无限次数无需递减计数。
-            if (remaining != Long.MAX_VALUE) {
-                remaining--
-            }
-            val t = this@repeat.await()
-            // 满足停止条件后不再继续。
-            if (stop(t)) {
-                return t
-            }
-            kotlinx.coroutines.delay(period)
-        }
-        return this@repeat.await()
+): Await<T> = newAwait {
+    // 每次执行独立计数，至少执行一次，最后一轮直接返回。
+    var remaining = times
+    while (remaining > 1) {
+        val value = this@repeat.await()
+        // 满足停止条件时跳过后续轮次。
+        if (stop(value)) return@newAwait value
+        // 无限次数无需递减。
+        if (remaining != Long.MAX_VALUE) remaining--
+        kotlinx.coroutines.delay(period)
     }
+    this@repeat.await()
 }
 
 /**

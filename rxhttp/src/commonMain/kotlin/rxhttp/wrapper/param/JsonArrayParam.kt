@@ -1,83 +1,56 @@
 package rxhttp.wrapper.param
 
-import com.google.gson.JsonArray
-import com.google.gson.JsonObject
-import com.google.gson.JsonParser
-import okhttp3.RequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
-import rxhttp.RxHttpPlugins
-import rxhttp.wrapper.callback.IConverter
-import rxhttp.wrapper.callback.JsonConverter
-import rxhttp.wrapper.utils.BuildUtil
-import rxhttp.wrapper.utils.CacheUtil
-import rxhttp.wrapper.utils.GsonUtil
-import rxhttp.wrapper.utils.toAny
-import rxhttp.wrapper.utils.toMap
-import rxhttp.wrapper.utils.toList
+import io.ktor.http.HttpMethod
+import io.ktor.http.Url
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import rxhttp.internal.jsonFields
+import rxhttp.internal.jsonString
+import rxhttp.wrapper.entity.KeyValuePair
 
-open class JsonArrayParam(url: String, method: Method) : AbstractBodyParam<JsonArrayParam>(url, method) {
-    private var values: MutableList<Any?>? = null
-    open val bodyParam: MutableList<Any?>? get() = values
+/**
+ * - Author: liujingxing
+ * - Date: 2026-12-11 18:04:21 (UTC+08:00)
+ * - AI Tool: OpenAI Codex
+ * - AI Model: `GPT-6.3 Astra`
+ */
+open class JsonArrayParam(url: String, method: HttpMethod) : AbstractBodyParam<JsonArrayParam>(url, method) {
+    val bodyParam = mutableListOf<Any?>()
 
-    override fun getRequestBody(): RequestBody {
-        val body = values ?: return ByteArray(0).toRequestBody()
-        return convert(body)
+    // 按当前参数类型接收字段并保留链式调用。
+    fun add(value: Any?): JsonArrayParam = apply { bodyParam.add(value) }
+    // 按当前参数类型接收字段并保留链式调用。
+    override fun add(key: String, value: Any?): JsonArrayParam = add(mapOf(key to value))
+
+    // 批量合并输入中的有效字段。
+    fun addAll(json: String): JsonArrayParam = when (val parsed = Json.parseToJsonElement(json)) {
+        is JsonObject -> addAll(parsed)
+        is JsonArray -> addAll(parsed)
+        else -> throw IllegalArgumentException("Expected a JSON object or array")
     }
 
-    private fun initBody() {
-        if (values == null) values = ArrayList()
-    }
-
-    open fun add(value: Any?) = apply {
-        initBody()
-        values!!.add(value)
-    }
-
-    override fun add(key: String?, value: Any?): JsonArrayParam {
-        val map = HashMap<String?, Any?>()
-        map[key] = value
-        return add(map)
-    }
-
-    open fun addAll(jsonElement: String): JsonArrayParam {
-        val element = JsonParser.parseString(jsonElement)
-        if (element.isJsonArray) return addAll(element.asJsonArray)
-        if (element.isJsonObject) return addAll(element.asJsonObject)
-        return add(element.toAny())
-    }
-
-    open fun addAll(array: JsonArray): JsonArrayParam = addAll(array.toList())
-
-    open fun addAll(list: List<*>) = apply {
-        initBody()
-        for (value in list) add(value)
-    }
-
-    open fun addJsonElement(json: String) = add(JsonParser.parseString(json).toAny())
-
-    open fun addAll(jsonObject: JsonObject): JsonArrayParam = addAll(jsonObject.toMap())
-
-    override fun addAll(map: Map<String, *>): JsonArrayParam {
-        initBody()
-        return super.addAll(map)
-    }
-
-    open fun addJsonElement(key: String, json: String) = add(key, JsonParser.parseString(json).toAny())
-
-    override fun buildCacheKey(): String {
-        val queryPairs = CacheUtil.excludeCacheKey(getQueryParam())
-        val url = BuildUtil.getHttpUrl(getSimpleUrl(), queryPairs, getPaths())
-        val json = GsonUtil.toJson(CacheUtil.excludeCacheKey(values))
-        return url.newBuilder().addQueryParameter("json", json).toString()
-    }
-
-    override fun getConverter(): IConverter {
-        val converter = super.getConverter()
-        return if (converter is JsonConverter) converter else RxHttpPlugins.getConverter()
-    }
-
-    override fun toString(): String {
-        val url = if (getSimpleUrl().startsWith("http")) getUrl() else getSimpleUrl()
-        return "JsonArrayParam{url = $url bodyParam = $values}"
+    // 批量合并输入中的有效字段。
+    fun addAll(json: JsonObject): JsonArrayParam = addAll(json.toMap())
+    // 批量合并输入中的有效字段。
+    fun addAll(json: JsonArray): JsonArrayParam = addAll(json.toList())
+    // 批量合并输入中的有效字段。
+    fun addAll(list: List<*>): JsonArrayParam = apply { bodyParam.addAll(list) }
+    // 将 JSON 片段作为结构化节点加入正文。
+    fun addJsonElement(json: String): JsonArrayParam = add(Json.parseToJsonElement(json))
+    // 将 JSON 片段作为结构化节点加入正文。
+    fun addJsonElement(key: String, json: String): JsonArrayParam = add(key, Json.parseToJsonElement(json))
+    // 未添加字段时发送空正文，否则保存快照供 Ktor 编码。
+    override fun getRequestBody(): Any = if (bodyParam.isEmpty()) emptyBody() else jsonFields(bodyParam)
+    // 排除动态字段后生成请求缓存键。
+    override fun cacheKeyFactory(url: Url): (Set<String>) -> String {
+        val snapshot = bodyParam.toList()
+        return queryCacheKey(url) { excluded ->
+            val filtered = snapshot.map { value ->
+                // 只过滤数组内的对象字段，保留其他元素。
+                if (value is Map<*, *>) value.filterKeys { it !in excluded } else value
+            }
+            listOf(KeyValuePair("json", jsonString(filtered)))
+        }
     }
 }

@@ -1,17 +1,18 @@
 package com.example.httpsender
 
 import android.app.Application
-import okhttp3.OkHttpClient
-import rxhttp.RxHttpPlugins
-import rxhttp.wrapper.annotation.Converter
-import rxhttp.wrapper.annotation.OkClient
-import rxhttp.wrapper.callback.IConverter
-import rxhttp.wrapper.converter.FastJsonConverter
-import rxhttp.wrapper.converter.XmlConverter
-import rxhttp.wrapper.cookie.CookieStore
-import rxhttp.wrapper.ssl.HttpsUtils
+import android.util.Log
+import com.example.httpsender.entity.Url
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.cookies.HttpCookies
+import io.ktor.http.HttpMethod
 import java.io.File
-import java.util.concurrent.TimeUnit
+import java.io.IOException
+import rxhttp.RxHttpPlugins
+import rxhttp.wrapper.annotation.KtorClient
+import rxhttp.wrapper.cookie.CookieStore
+import rxhttp.wrapper.cookie.LegacyCookieImporter
+import rxhttp.wrapper.http.RxHttpLogging
 
 /**
  * - Author: liujingxing
@@ -19,48 +20,44 @@ import java.util.concurrent.TimeUnit
  * - AI Tool: OpenAI Codex
  * - AI Model: `GPT-6.3 Astra`
  */
-open class RxHttpManager {
-    companion object {
-        @JvmField
-        @Converter(name = "XmlConverter")
-        var xmlConverter: IConverter = XmlConverter.create()
+object RxHttpManager {
+    @JvmField
+    @KtorClient(name = "SimpleClient", className = "Simple")
+    val simpleClient: HttpClient = RxHttpPlugins.getHttpClient()
 
-        @JvmField
-        @Converter(name = "FastJsonConverter")
-        var fastJsonConverter: IConverter = FastJsonConverter.create()
-
-        @JvmField
-        @OkClient(name = "SimpleClient", className = "Simple")
-        var simpleClient = OkHttpClient.Builder().build()
-
-        // 为示例配置客户端、Cookie 和公共请求参数。
-        @JvmStatic
-        fun init(context: Application) {
-            val file = File(context.externalCacheDir, "RxHttpCookie")
-            val sslParams = HttpsUtils.getSslSocketFactory()
-            val client = OkHttpClient.Builder()
-                .cookieJar(CookieStore(file))
-                .connectTimeout(10, TimeUnit.SECONDS)
-                .readTimeout(10, TimeUnit.SECONDS)
-                .writeTimeout(10, TimeUnit.SECONDS)
-                .sslSocketFactory(sslParams.sSLSocketFactory, sslParams.trustManager)
-                .hostnameVerifier { _, _ -> true }
-                .build()
-            RxHttpPlugins.init(client)
-                .setDebug(BuildConfig.DEBUG, false, 2)
-                .setOnParamAssembly { p ->
-                    val method = p.method
-                    // GET 请求将方法标识追加到查询串。
-                    if (method.isGet()) {
-                        p.add("method", "get")
-                    } else if (method.isPost()) {
-                        // POST 交由请求体处理，其他方法只附加下方的公共字段。
-                        p.add("method", "post")
+    // 初始化全局客户端及其请求配置。
+    @JvmStatic
+    fun init(context: Application) {
+        val cookieDirectory = File(context.cacheDir, "RxHttpCookie")
+        val cookieStore = CookieStore(cookieDirectory.absolutePath)
+        val legacyDirectory = context.externalCacheDir?.let { File(it, "RxHttpCookie") }
+        val client = simpleClient.config {
+            // 正式包不安装正文日志插件。
+            if (BuildConfig.DEBUG) install(RxHttpLogging) { indentSpaces = 2 }
+            install(HttpCookies) {
+                storage = cookieStore
+                // 只在能访问外部缓存时迁移旧 Cookie。
+                if (legacyDirectory != null) {
+                    default {
+                        try {
+                            LegacyCookieImporter.importCookies(legacyDirectory, listOf(Url.baseUrl), cookieStore)
+                        } catch (failure: IOException) {
+                            Log.w("RxHttp", "Could not import the previous cookie store", failure)
+                        }
                     }
-                    p.add("versionName", "1.0.0")
-                        .add("time", System.currentTimeMillis())
-                        .addHeader("deviceType", "android")
                 }
+            }
         }
+        RxHttpPlugins.init(client)
+            .setOnParamAssembly { param ->
+                // 按 HTTP 方法补充公共参数，其他方法保留原值。
+                when (param.method) {
+                    HttpMethod.Get -> param.add("method", "get")
+                    HttpMethod.Post -> param.add("method", "post")
+                }
+                param.add("versionName", "1.0.0")
+                    .add("time", System.currentTimeMillis())
+                    .addHeader("deviceType", "android")
+            }
     }
 }

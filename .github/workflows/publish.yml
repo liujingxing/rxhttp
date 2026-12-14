@@ -1,0 +1,138 @@
+# - Author: liujingxing
+# - Date: 2026-12-11 18:35:43 (UTC+08:00)
+# - AI Tool: OpenAI Codex
+# - AI Model: `GPT-6.3 Astra`
+
+name: Publish to Maven Central
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*'
+      - '[0-9]*'
+      - 'publish/v[0-9]*'
+      - 'publish/[0-9]*'
+      - 'publish/retry-*/v[0-9]*'
+      - 'publish/retry-*/[0-9]*'
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.event.created
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.resolve.outputs.commit }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve the release commit and version
+        id: resolve
+        shell: bash
+        run: |
+          tag=${GITHUB_REF_NAME##*/}
+          if [[ ! "$tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9]+([.-][A-Za-z0-9]+)*)?$ ]]; then
+            echo "Use a version tag such as v4.0.0 or v4.0.0-rc.1." >&2
+            exit 1
+          fi
+
+          source_ref=$GITHUB_SHA
+          if [[ "$GITHUB_REF_NAME" == publish/* ]]; then
+            source_ref="refs/tags/$tag"
+          fi
+          if ! source_commit=$(git rev-parse --verify "${source_ref}^{commit}"); then
+            echo "The source tag '$tag' must point to an existing commit." >&2
+            exit 1
+          fi
+
+          release_branch=refs/remotes/origin/ktor/develop
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "$release_branch" ||
+             ! git merge-base --is-ancestor "$source_commit" "$release_branch"; then
+            echo "The tag and its release source must point to commits in ktor/develop." >&2
+            exit 1
+          fi
+          printf 'commit=%s\nversion=%s\n' "$source_commit" "${tag#v}" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: release
+    runs-on: macos-26
+    concurrency:
+      group: maven-central-${{ needs.release.outputs.version }}
+      cancel-in-progress: false
+    env:
+      RELEASE_VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.commit }}
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
+
+      - name: Build and sign all publications
+        shell: bash
+        env:
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
+        run: ./gradlew --no-configuration-cache centralBundle -PcentralRelease "-Pversion=$RELEASE_VERSION"
+
+      - name: Test the staged Maven artifacts
+        shell: bash
+        run: |
+          staging="$PWD/build/central-staging"
+          ./gradlew -p integration-tests "-PrxhttpRepository=$staging" "-PrxhttpVersion=$RELEASE_VERSION" \
+            :shared:jvmTest :shared:testAndroidHostTest :shared:compileKotlinIosArm64 :shared:compileKotlinIosSimulatorArm64
+          ./gradlew -p integration-tests "-PrxhttpRepository=$staging" "-PrxhttpVersion=$RELEASE_VERSION" \
+            -PrxhttpMavenPom :jvm-consumer:test
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rxhttp-${{ env.RELEASE_VERSION }}-central
+          path: build/distributions/rxhttp-${{ env.RELEASE_VERSION }}-central.zip
+          if-no-files-found: error
+
+      - name: Publish the bundle
+        shell: bash
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+        run: |
+          : "${CENTRAL_USERNAME:?Missing CENTRAL_USERNAME}"
+          : "${CENTRAL_PASSWORD:?Missing CENTRAL_PASSWORD}"
+          token=$(printf '%s:%s' "$CENTRAL_USERNAME" "$CENTRAL_PASSWORD" | base64 | tr -d '\r\n')
+          echo "::add-mask::$token"
+          api=https://central.sonatype.com/api/v1/publisher
+          bundle="build/distributions/rxhttp-$RELEASE_VERSION-central.zip"
+          deployment=$(curl --silent --show-error --fail-with-body --max-time 300 \
+            -H "Authorization: Bearer $token" \
+            -F "bundle=@$bundle;type=application/octet-stream" \
+            "$api/upload?name=rxhttp-$RELEASE_VERSION&publishingType=AUTOMATIC")
+          echo "Maven Central deployment: $deployment" >> "$GITHUB_STEP_SUMMARY"
+
+          for ((attempt = 1; attempt <= 60; attempt++)); do
+            status=$(curl --silent --show-error --fail-with-body --retry 3 --max-time 30 \
+              -X POST -H "Authorization: Bearer $token" "$api/status?id=$deployment")
+            state=$(jq -er '.deploymentState' <<< "$status")
+            echo "Maven Central deployment $deployment: $state"
+            case "$state" in
+              PUBLISHED) exit 0 ;;
+              FAILED) jq '.errors' <<< "$status" >&2; exit 1 ;;
+            esac
+            sleep 15
+          done
+          echo "Check the deployment status in the Central Portal for $deployment." >&2
+          exit 1

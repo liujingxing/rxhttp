@@ -1,61 +1,42 @@
 package rxhttp.wrapper.param
 
-import com.google.gson.JsonObject
-import com.google.gson.JsonParser
-import okhttp3.RequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
-import rxhttp.RxHttpPlugins
-import rxhttp.wrapper.callback.IConverter
-import rxhttp.wrapper.callback.JsonConverter
-import rxhttp.wrapper.utils.BuildUtil
-import rxhttp.wrapper.utils.CacheUtil
-import rxhttp.wrapper.utils.GsonUtil
-import rxhttp.wrapper.utils.toAny
-import rxhttp.wrapper.utils.toMap
+import io.ktor.http.HttpMethod
+import io.ktor.http.Url
+import io.ktor.http.content.ByteArrayContent
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import rxhttp.internal.jsonFields
+import rxhttp.internal.jsonString
+import rxhttp.wrapper.entity.KeyValuePair
 
-open class JsonParam(url: String, method: Method) : AbstractBodyParam<JsonParam>(url, method) {
-    private var values: MutableMap<String?, Any?>? = null
-    open val bodyParam: MutableMap<String?, Any?>? get() = values
+/**
+ * - Author: liujingxing
+ * - Date: 2026-12-11 18:04:21 (UTC+08:00)
+ * - AI Tool: OpenAI Codex
+ * - AI Model: `GPT-6.3 Astra`
+ */
+open class JsonParam(url: String, method: HttpMethod) : AbstractBodyParam<JsonParam>(url, method) {
+    val bodyParam = linkedMapOf<String, Any?>()
 
-    override fun getRequestBody(): RequestBody {
-        val body = values ?: return ByteArray(0).toRequestBody()
-        return convert(body)
-    }
-
-    private fun initBody() {
-        if (values == null) values = LinkedHashMap()
-    }
-
-    override fun add(key: String?, value: Any?) = apply {
-        initBody()
-        values!![key] = value
-    }
-
-    open fun addAll(jsonObject: String): JsonParam = addAll(JsonParser.parseString(jsonObject).asJsonObject)
-
-    open fun addAll(jsonObject: JsonObject): JsonParam = addAll(jsonObject.toMap())
-
-    override fun addAll(map: Map<String, *>): JsonParam {
-        initBody()
-        return super.addAll(map)
-    }
-
-    open fun addJsonElement(key: String, json: String) = add(key, JsonParser.parseString(json).toAny())
-
-    override fun buildCacheKey(): String {
-        val queryPairs = CacheUtil.excludeCacheKey(getQueryParam())
-        val url = BuildUtil.getHttpUrl(getSimpleUrl(), queryPairs, getPaths())
-        val json = GsonUtil.toJson(CacheUtil.excludeCacheKey(values))
-        return url.newBuilder().addQueryParameter("json", json).toString()
-    }
-
-    override fun getConverter(): IConverter {
-        val converter = super.getConverter()
-        return if (converter is JsonConverter) converter else RxHttpPlugins.getConverter()
-    }
-
-    override fun toString(): String {
-        val url = if (getSimpleUrl().startsWith("http")) getUrl() else getSimpleUrl()
-        return "JsonParam{url = $url bodyParam = $values}"
+    // 按当前参数类型接收字段并保留链式调用。
+    override fun add(key: String, value: Any?): JsonParam = apply { bodyParam[key] = value }
+    // 批量合并输入中的有效字段。
+    fun addAll(json: String): JsonParam = addAll(Json.parseToJsonElement(json) as JsonObject)
+    // 批量合并输入中的有效字段。
+    fun addAll(json: JsonObject): JsonParam = addAll(json.toMap())
+    // 将 JSON 片段作为结构化节点加入正文。
+    fun addJsonElement(key: String, json: String): JsonParam = add(key, Json.parseToJsonElement(json))
+    // 未添加字段时发送空正文，否则保存快照供 Ktor 编码。
+    override fun getRequestBody(): Any = if (bodyParam.isEmpty()) emptyBody() else jsonFields(bodyParam)
+    // 排除动态字段后生成请求缓存键。
+    override fun cacheKeyFactory(url: Url): (Set<String>) -> String {
+        val snapshot = bodyParam.toMap()
+        return queryCacheKey(url) { excluded ->
+            listOf(KeyValuePair("json", jsonString(snapshot.filterKeys { it !in excluded })))
+        }
     }
 }
+
+// 为无内容的请求提供空正文。
+@kotlin.jvm.JvmSynthetic
+internal fun emptyBody(): ByteArrayContent = ByteArrayContent(ByteArray(0))

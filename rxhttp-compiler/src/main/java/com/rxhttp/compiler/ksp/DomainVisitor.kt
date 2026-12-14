@@ -1,7 +1,6 @@
 package com.rxhttp.compiler.ksp
 
 import com.google.devtools.ksp.KspExperimental
-import com.google.devtools.ksp.getAnnotationsByType
 import com.google.devtools.ksp.isPublic
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
@@ -37,8 +36,8 @@ class DomainVisitor(
     override fun visitPropertyDeclaration(property: KSPropertyDeclaration, data: Unit) {
         try {
             property.checkDomainProperty(resolver)
-            val annotation = property.getAnnotationsByType(Domain::class).firstOrNull()
-            var name = annotation?.name
+            val annotation = property.annotation(Domain::class.java.name)
+            var name = annotation?.stringArgument("name")
             // 注解未指定名称时从声明名推导生成入口。
             if (name.isNullOrBlank()) {
                 name = property.simpleName.asString().firstLetterUpperCase()

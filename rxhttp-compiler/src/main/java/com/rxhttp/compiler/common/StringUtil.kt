@@ -25,10 +25,8 @@ fun List<TypeVariableName>.getTypeVariableString(): String {
     return if (types.isEmpty()) "" else "<$types>"
 }
 
-//返回 javaTypeOf<T>, javaTypeOf<K>等
-fun List<TypeVariableName>.getTypeOfString(): String =
-    joinToString { "javaTypeOf<${it.name}>()" }
-
+// 生成各泛型参数的 typeOf 调用。
+fun List<TypeVariableName>.getTypeOfString(): String = joinToString { "typeOf<${it.name}>()" }
 
 // 拼接元素并将索引传给转换函数。
 fun <T> Iterable<T>.joinToStringIndexed(

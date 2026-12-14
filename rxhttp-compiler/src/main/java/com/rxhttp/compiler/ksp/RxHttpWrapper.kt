@@ -1,7 +1,8 @@
 package com.rxhttp.compiler.ksp
 
+import com.rxhttp.compiler.commonSources
+
 import com.google.devtools.ksp.KspExperimental
-import com.google.devtools.ksp.getAnnotationsByType
 import com.google.devtools.ksp.processing.CodeGenerator
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.symbol.KSClassDeclaration
@@ -23,9 +24,8 @@ import com.squareup.kotlinpoet.jvm.jvmStatic
 import com.squareup.kotlinpoet.ksp.toTypeParameterResolver
 import com.squareup.kotlinpoet.ksp.toTypeVariableName
 import com.squareup.kotlinpoet.ksp.writeTo
-import rxhttp.wrapper.annotation.Converter
 import rxhttp.wrapper.annotation.Domain
-import rxhttp.wrapper.annotation.OkClient
+import rxhttp.wrapper.annotation.KtorClient
 import rxhttp.wrapper.annotation.Param
 
 /**
@@ -44,30 +44,33 @@ class RxHttpWrapper(private val logger: KSPLogger) {
     @KspExperimental
     fun add(ksClassDeclaration: KSClassDeclaration) {
         val annotation =
-            ksClassDeclaration.getAnnotationsByType(Param::class).firstOrNull() ?: return
-        val name: String = annotation.methodName
+            // 跳过未标记的参数声明。
+            ksClassDeclaration.annotation(Param::class.java.name) ?: return
+        val name: String = annotation.stringArgument("methodName")
         elementMap[name] = ksClassDeclaration
         ksFiles.add(ksClassDeclaration.containingFile!!)
     }
 
     // 将客户端绑定到包装类。
     @KspExperimental
-    fun addOkClient(property: KSPropertyDeclaration) {
-        val okClient = property.getAnnotationsByType(OkClient::class).firstOrNull() ?: return
-        // 未指定包装类时跳过客户端绑定。
-        if (okClient.className.isEmpty()) return
-        var wrapper = classMap[okClient.className]
+    fun addKtorClient(property: KSPropertyDeclaration) {
+        // 仅处理声明了客户端注解的属性。
+        val okClient = property.annotation(KtorClient::class.java.name) ?: return
+        val className = okClient.stringArgument("className")
+        // 未指定类名时无需生成独立包装类。
+        if (className.isEmpty()) return
+        var wrapper = classMap[className]
         // 首次遇到包装类时初始化配置。
         if (wrapper == null) {
             wrapper = Wrapper()
-            classMap[okClient.className] = wrapper
+            classMap[className] = wrapper
         }
         // 禁止重复绑定客户端。
         if (wrapper.okClientName != null) {
-            val msg = "@OkClient annotation className cannot be the same"
+            val msg = "@KtorClient annotation className cannot be the same"
             logger.error(msg, property)
         }
-        var name = okClient.name
+        var name = okClient.stringArgument("name")
         // 注解未指定名称时从声明名推导生成入口。
         if (name.isBlank()) {
             name = property.simpleName.asString().firstLetterUpperCase()
@@ -76,50 +79,26 @@ class RxHttpWrapper(private val logger: KSPLogger) {
         ksFiles.add(property.containingFile!!)
     }
 
-    // 将转换器绑定到包装类。
-    @KspExperimental
-    fun addConverter(property: KSPropertyDeclaration) {
-        val converter = property.getAnnotationsByType(Converter::class).firstOrNull() ?: return
-        // 未指定包装类时跳过转换器绑定。
-        if (converter.className.isEmpty()) return
-        var wrapper = classMap[converter.className]
-        // 首次遇到包装类时初始化配置。
-        if (wrapper == null) {
-            wrapper = Wrapper()
-            classMap[converter.className] = wrapper
-        }
-        // 禁止重复绑定转换器。
-        if (wrapper.converterName != null) {
-            val msg = "@Converter annotation className cannot be the same"
-            logger.error(msg, property)
-        }
-        var name = converter.name
-        // 注解未指定名称时从声明名推导生成入口。
-        if (name.isBlank()) {
-            name = property.simpleName.asString().firstLetterUpperCase()
-        }
-        wrapper.converterName = name
-        ksFiles.add(property.containingFile!!)
-    }
-
     // 将域名绑定到包装类。
     @KspExperimental
     fun addDomain(property: KSPropertyDeclaration) {
-        val domain = property.getAnnotationsByType(Domain::class).firstOrNull() ?: return
-        // 未指定包装类时跳过域名绑定。
-        if (domain.className.isEmpty()) return
-        var wrapper = classMap[domain.className]
+        // 仅处理声明域名的属性。
+        val domain = property.annotation(Domain::class.java.name) ?: return
+        val className = domain.stringArgument("className")
+        // 未指定包装类时跳过分组。
+        if (className.isEmpty()) return
+        var wrapper = classMap[className]
         // 首次遇到包装类时初始化配置。
         if (wrapper == null) {
             wrapper = Wrapper()
-            classMap[domain.className] = wrapper
+            classMap[className] = wrapper
         }
         // 禁止重复绑定域名。
         if (wrapper.domainName != null) {
             val msg = "@Domain annotation className cannot be the same"
             logger.error(msg, property)
         }
-        var name = domain.name
+        var name = domain.stringArgument("name")
         // 注解未指定名称时从声明名推导生成入口。
         if (name.isBlank()) {
             name = property.simpleName.asString().firstLetterUpperCase()
@@ -128,7 +107,7 @@ class RxHttpWrapper(private val logger: KSPLogger) {
         ksFiles.add(property.containingFile!!)
     }
 
-    // 合并客户端、转换器和域名生成包装入口。
+    // 合并客户端和域名生成包装入口。
     @KspExperimental
     fun generateRxWrapper(codeGenerator: CodeGenerator) {
         val requestFunList = generateRequestFunList()
@@ -136,9 +115,6 @@ class RxHttpWrapper(private val logger: KSPLogger) {
         //生成多个RxHttp的包装类
         classMap.forEach { (className, wrapper) ->
             val funBody = CodeBlock.builder()
-            wrapper.converterName?.let {
-                funBody.addStatement("set$it()")
-            }
             wrapper.okClientName?.let {
                 funBody.addStatement("set$it()")
             }
@@ -164,10 +140,9 @@ class RxHttpWrapper(private val logger: KSPLogger) {
             val rxHttpBuilder = TypeSpec.objectBuilder("Rx${className}Http")
                 .addKdoc(
                     """
-                    本类由@Converter、@Domain、@OkClient注解中的className字段生成  类命名方式: Rx + {className字段值} + Http
+                    本类由@Domain、@KtorClient注解中的className字段生成  类命名方式: Rx + {className字段值} + Http
                     Github
                     https://github.com/liujingxing/rxhttp
-                    https://github.com/liujingxing/rxlife
                     https://github.com/liujingxing/rxhttp/wiki/FAQ
                     https://github.com/liujingxing/rxhttp/wiki/更新日志
                 """.trimIndent()
@@ -208,7 +183,8 @@ class RxHttpWrapper(private val logger: KSPLogger) {
         funMap.forEach { (key, value) ->
             val returnType = rxhttpKClass.peerClass(value)
             FunSpec.builder(key)
-                .jvmStatic()
+                // 只为 Java 调用生成静态方法。
+                .apply { if (!commonSources) jvmStatic() }
                 .addParameter("url", STRING)
                 .addParameter("formatArgs", ANY, true, KModifier.VARARG)
                 .addStatement("return RxHttp.${key}(url, *formatArgs).wrapper()")
@@ -247,7 +223,8 @@ class RxHttpWrapper(private val logger: KSPLogger) {
                 val postfix = ").wrapper()"
                 val funBody = parameterSpecs.toParamNames(prefix, postfix)
                 FunSpec.builder(key)
-                    .jvmStatic()
+                    // 只为 Java 调用生成静态方法。
+                    .apply { if (!commonSources) jvmStatic() }
                     .addParameters(parameterSpecs)
                     .addTypeVariables(rxHttpTypeNames)
                     .addStatement(funBody)
@@ -261,7 +238,6 @@ class RxHttpWrapper(private val logger: KSPLogger) {
 
     class Wrapper {
         var domainName: String? = null
-        var converterName: String? = null
         var okClientName: String? = null
     }
 }

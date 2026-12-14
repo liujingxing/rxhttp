@@ -1,26 +1,22 @@
 package rxhttp.wrapper.exception
 
-import okhttp3.Response
-import java.io.IOException
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.request
+import io.ktor.http.Headers
+import io.ktor.http.Url
+import kotlinx.io.IOException
 
-class HttpStatusCodeException(response: Response) : IOException(response.message) {
-    private val protocol = response.protocol
-    val statusCode = response.code
-    val requestMethod = response.request.method
-    val httpUrl = response.request.url
-    val responseHeaders = response.headers
-    val responseBody = response.body
-    val requestUrl: String get() = httpUrl.toString()
-
-    override fun getLocalizedMessage(): String = statusCode.toString()
-
-    private var content: String? = null
-    val result: String
-        @Throws(IOException::class)
-        get() {
-            if (content == null) content = responseBody.string()
-            return content!!
-        }
-
-    override fun toString(): String = "${javaClass.name}: $protocol $statusCode $message"
+/**
+ * - Author: liujingxing
+ * - Date: 2026-12-11 18:04:21 (UTC+08:00)
+ * - AI Tool: OpenAI Codex
+ * - AI Model: `GPT-6.3 Astra`
+ */
+class HttpStatusCodeException(val response: HttpResponse, val result: String) :
+    IOException("HTTP ${response.status} (${response.request.url})") {
+    val statusCode: Int get() = response.status.value
+    val httpUrl: Url get() = response.request.url
+    val url: String get() = httpUrl.toString()
+    val requestMethod: String get() = response.request.method.value
+    val responseHeaders: Headers get() = response.headers
 }

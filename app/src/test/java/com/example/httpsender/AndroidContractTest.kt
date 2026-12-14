@@ -13,13 +13,19 @@ import androidx.core.net.toUri
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import com.example.httpsender.entity.DownloadTask
-import com.example.httpsender.entity.Url
 import com.example.httpsender.requests.AwaitRequests
 import com.example.httpsender.requests.FlowRequests
 import com.example.httpsender.requests.RequestAction
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.http.HttpHeaders
+import io.ktor.http.headersOf
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.readFully
 import kotlinx.coroutines.runBlocking
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import com.example.httpsender.kt.delete
 import com.example.httpsender.kt.dimDelete
 import com.example.httpsender.kt.dimQuery
@@ -27,13 +33,8 @@ import com.example.httpsender.kt.startActivity
 import com.example.httpsender.parser.Android10DownloadFactory
 import com.example.httpsender.utils.Preferences
 import com.example.httpsender.vm.*
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
-import okhttp3.RequestBody.Companion.toRequestBody
-import okio.Buffer
-import okio.buffer
-import okio.sink
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,12 +44,12 @@ import org.robolectric.annotation.Config
 import org.robolectric.Robolectric
 import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowToast
-import rxhttp.Platform
 import rxhttp.RxHttpPlugins
-import rxhttp.wrapper.callback.ProgressCallbackHelper
+import rxhttp.wrapper.cache.RxHttpCache
+import rxhttp.wrapper.cache.CacheMode
+import rxhttp.wrapper.http.toHttpStatement
 import rxhttp.wrapper.entity.UriRequestBody
 import rxhttp.wrapper.param.Param
-import rxhttp.wrapper.progress.ProgressRequestBody
 import rxhttp.wrapper.utils.*
 
 /**
@@ -65,15 +66,14 @@ class AndroidContractTest {
     // 验证应用初始化和全局参数装配，不向外部服务发送请求。
     @Test
     fun applicationSetup() {
-        assertTrue(Platform.get().isAndroid())
         assertTrue(RxHttpPlugins.isInit())
         assertFalse(ExceptionHelper.isNetworkConnected(null))
         val url = "https://example.org/"
         val request = Param.get(url).buildRequest()
-        assertEquals("get", request.url.queryParameter("method"))
-        assertEquals("android", request.header("deviceType"))
-        assertNull(Param.get(url).setAssemblyEnabled(false).buildRequest().header("deviceType"))
-        assertNotNull(RxHttpPlugins.getOkHttpClient().sslSocketFactory)
+        assertEquals("get", request.url.parameters["method"])
+        assertEquals("android", request.headers["deviceType"])
+        assertNull(Param.get(url).setAssemblyEnabled(false).buildRequest().headers["deviceType"])
+        assertNotNull(RxHttpPlugins.getHttpClient().engine)
     }
 
     // 宿主应挂载 Compose 内容，并在同一生命周期内复用 ViewModel。
@@ -136,12 +136,30 @@ class AndroidContractTest {
         }
     }
 
+    // 两个示例使用相同地址时，暂停只取消当前队列中的协程。
+    @Test
+    fun downloadCancellationIsLocalToEachQueue() {
+        val url = "https://example.org/file"
+        val flow = DownloadTask(url)
+        val await = DownloadTask(url)
+        MultiTaskFlowDownloader.download(flow)
+        MultiTaskAwaitDownloader.download(await)
+        MultiTaskFlowDownloader.pauseTask(flow)
+        assertEquals(MultiTaskFlowDownloader.PAUSED, flow.state)
+        assertEquals(MultiTaskAwaitDownloader.DOWNLOADING, await.state)
+        MultiTaskAwaitDownloader.cancelAllTask()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(MultiTaskAwaitDownloader.CANCEL, await.state)
+        assertFalse(MultiTaskFlowDownloader.haveTaskExecuting())
+        assertFalse(MultiTaskAwaitDownloader.haveTaskExecuting())
+    }
+
     // 用专属 URL 验证三种下载队列对重复任务的合并和已完成状态恢复。
     @Test
     fun restoreCompletedTask() {
         val file = File.createTempFile("task", ".bin", app.cacheDir)
         val url = "https://example.org/" + UUID.randomUUID()
-        val hash = okio.ByteString.of(*url.toByteArray()).md5().hex()
+        val hash = url.downloadPreferenceKey()
         val queues = listOf(MultiTaskDownloader.allTask, MultiTaskAwaitDownloader.allTask, MultiTaskFlowDownloader.allTask)
         try {
             file.writeText("done")
@@ -164,7 +182,7 @@ class AndroidContractTest {
 
     // 文件 URI 的长度、名称和续传后的实际字节必须一致。
     @Test
-    fun uriUpload() {
+    fun uriUpload() = runBlocking {
         val file = File.createTempFile("upload", ".bin", app.cacheDir)
         try {
             file.writeText("abcdef")
@@ -172,10 +190,12 @@ class AndroidContractTest {
             assertEquals(file.name, uri.displayName(app))
             assertEquals(6L, uri.length(app))
             val body = UriRequestBody(app, uri, 2, null)
-            val sink = Buffer()
+            val sink = ByteChannel(autoFlush = true)
             body.writeTo(sink)
-            assertEquals(4L, body.contentLength())
-            assertEquals("cdef", sink.readUtf8())
+            assertEquals(4L, body.contentLength)
+            val bytes = ByteArray(4)
+            sink.readFully(bytes)
+            assertEquals("cdef", bytes.decodeToString())
             assertEquals(-1L, (null as Uri?).length(app))
         } finally {
             file.delete()
@@ -194,54 +214,22 @@ class AndroidContractTest {
         assertNull(target.getInsertUri().query(app, "", "Download"))
     }
 
-    // 预读缓冲区不能触发上传回调，实际写入即使未达到节流间隔也必须通知完成。
-    @Test
-    fun progressAndPreview() {
-        val events = mutableListOf<Pair<Long, Long>>()
-        val helper = ProgressCallbackHelper(60000) { current, total, _ -> events.add(current to total) }
-        val body = ProgressRequestBody("abc".toRequestBody(), helper)
-        body.writeTo(Buffer())
-        assertTrue(events.isEmpty())
-        val output = ByteArrayOutputStream()
-        body.writeTo(output.sink().buffer())
-        assertEquals("abc", output.toString("UTF-8"))
-        assertEquals(listOf(3L to 3L), events)
-        helper.onStart(10)
-        helper.onProgress(2, -1)
-        helper.onProgress(-1, -1)
-        assertEquals(12L to 12L, events.last())
-    }
-
-    // 嵌套对象和控制字符经过序列化后应能还原。
-    @Test
-    fun nestedJson() {
-        val text = JSONStringer().write(mapOf("k" to listOf("a\nb", true))).toString()
-        val values = org.json.JSONObject(text).getJSONArray("k")
-        assertEquals("a\nb", values.getString(0))
-        assertTrue(values.getBoolean(1))
-    }
-
-    // 通过真实的应用插件管线验证解码与缓存未命中，隔离在 Robolectric 沙箱内。
+    // 通过真实的应用插件管线验证缓存未命中，隔离在 Robolectric 沙箱内。
     @Test
     fun pluginsAndCacheMiss() {
-        val client = RxHttpPlugins.getOkHttpClient()
-        val plugins = RxHttpPlugins.init(client).setResultDecoder { it.reversed() }
-            .setCache(app.cacheDir.resolve("cache-test"), 1024 * 1024L)
-            .setExcludeCacheKeys("time")
-        try {
-            assertEquals("abc", RxHttpPlugins.onResultDecoder("cba"))
-        } finally {
-            // Robolectric 会复用运行环境，后续请求必须读取未经反转的 JSON。
-            plugins.setResultDecoder(null)
-        }
-        assertEquals(mapOf("id" to "2"), CacheUtil.excludeCacheKey(mapOf("time" to 1, "id" to "2")))
-        val request = Param.get("https://example.org/").setAssemblyEnabled(false)
-            .setCacheMode(rxhttp.wrapper.cache.CacheMode.ONLY_CACHE).setCacheKey("missing")
-        val local = client.newBuilder().addInterceptor(
-            rxhttp.wrapper.intercept.CacheInterceptor(request.getCacheStrategy())
-        ).addInterceptor { error("仅缓存模式不应发起网络请求") }.build()
-        assertThrows(rxhttp.wrapper.exception.CacheReadFailedException::class.java) {
-            local.newCall(request.buildRequest()).execute()
+        RxHttpPlugins.getHttpClient().config {
+            install(RxHttpCache) {
+                directory = app.cacheDir.resolve("cache-test").path
+                maxSize = 1024 * 1024L
+                cacheMode = CacheMode.ONLY_CACHE
+                excludeCacheKeys("time")
+            }
+        }.use { client ->
+            val request = Param.get("https://example.org/").setAssemblyEnabled(false)
+                .addQuery("time", 1).addQuery("id", 2)
+            assertThrows(rxhttp.wrapper.exception.CacheReadFailedException::class.java) {
+                runBlocking { request.buildRequest().toHttpStatement(client).execute { error("unexpected response") } }
+            }
         }
     }
 
@@ -263,15 +251,22 @@ class AndroidContractTest {
     // 通过页面使用的动作分发请求，检查日志内容和清空行为。
     @Test
     fun requestActions() = runBlocking {
-        MockWebServer().use { server ->
-            val original = Url.baseUrl
+        val original = RxHttpPlugins.getHttpClient()
+        var page = 6
+        HttpClient(MockEngine {
+            assertEquals("/article/list/0/json", it.url.encodedPath)
+            respond(
+                """{"errorCode":0,"data":{"curPage":${++page}}}""",
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }) {
+            install(ContentNegotiation) { json() }
+        }.use { client ->
+            RxHttpPlugins.init(client)
             try {
-                Url.baseUrl = server.url("/").toString()
-                server.enqueue(MockResponse().setBody("""{"errorCode":0,"data":{"curPage":7}}"""))
                 val await = AwaitRequests(app)
                 val flow = FlowRequests(app)
                 await.execute(RequestAction.SendGet)
-                server.enqueue(MockResponse().setBody("""{"errorCode":0,"data":{"curPage":8}}"""))
                 flow.execute(RequestAction.SendGet)
                 assertEquals(7, org.json.JSONObject(await.result).getInt("curPage"))
                 assertEquals(8, org.json.JSONObject(flow.result).getInt("curPage"))
@@ -279,11 +274,10 @@ class AndroidContractTest {
                 assertEquals("", await.result)
                 assertTrue(flow.result.isNotEmpty())
             } finally {
-                Url.baseUrl = original
+                RxHttpPlugins.init(original)
             }
         }
     }
-
 
     // 记录传给提供器的真实条件，测试不会访问系统媒体库。
     class MediaProvider : ContentProvider() {
@@ -365,18 +359,5 @@ class AndroidContractTest {
         target.delete(app, "image")
         assertEquals("_display_name=?", provider.filter)
         assertEquals(listOf("image"), provider.args)
-    }
-
-    // 模拟事件时间线，确保开始与结束事件都能写入 Android 日志。
-    @Test
-    fun eventLog() {
-        val request = okhttp3.Request.Builder().url("https://example.org/").build()
-        val call = RxHttpPlugins.getOkHttpClient().newCall(request)
-        val listener = LoggingEventListener()
-        listener.callStart(call)
-        listener.callEnd(call)
-        val logs = ShadowLog.getLogsForTag("LJX")
-        assertTrue(logs.any { it.msg.contains("callStart") })
-        assertTrue(logs.any { it.msg.contains("callEnd") })
     }
 }

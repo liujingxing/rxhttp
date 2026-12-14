@@ -1,93 +1,179 @@
 package rxhttp.wrapper.utils
 
-import android.content.ContentResolver
-import android.content.Context
-import android.net.Uri
-import okhttp3.FormBody
-import okhttp3.HttpUrl
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
-import okhttp3.Request
-import okhttp3.RequestBody
-import rxhttp.wrapper.entity.KeyValuePair
-import rxhttp.wrapper.param.IRequest
-import java.net.URLConnection
-import java.util.regex.Pattern
+import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
+import io.ktor.http.content.ByteArrayContent
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.content.PartData
+import io.ktor.http.defaultForFilePath
+import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.writeFully
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.io.IOException
+import kotlinx.io.buffered
+import kotlinx.io.bytestring.ByteString
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+import kotlin.concurrent.Volatile
+import kotlin.jvm.JvmStatic
 
-open class BuildUtil {
-    companion object {
-        private val PATH_TRAVERSAL = Pattern.compile("(.*/)?(\\.|%2e|%2E){1,2}(/.*)?")
+/**
+ * - Author: liujingxing
+ * - Date: 2026-12-11 18:04:21 (UTC+08:00)
+ * - AI Tool: OpenAI Codex
+ * - AI Model: `GPT-6.3 Astra`
+ */
+object BuildUtil {
+    // 将输入内容包装为带媒体类型的 Ktor 正文。
+    @JvmStatic
+    fun create(contentType: ContentType?, value: String): OutgoingContent =
+        ByteArrayContent(value.encodeToByteArray(), contentType)
 
-        @JvmStatic
-        fun buildRequest(r: IRequest, builder: Request.Builder): Request {
-            builder.url(r.httpUrl).method(r.method.name, r.buildRequestBody())
-            r.headers?.let { builder.headers(it) }
-            return builder.build()
-        }
+    // 将输入内容包装为带媒体类型的 Ktor 正文。
+    @JvmStatic
+    fun create(contentType: ContentType?, value: ByteString): OutgoingContent =
+        ByteArrayContent(value.toByteArray(), contentType)
 
-        @JvmStatic
-        fun buildFormBody(pairs: List<KeyValuePair>?): RequestBody {
-            val builder = FormBody.Builder()
-            if (pairs != null) for (pair in pairs) {
-                val value = pair.value ?: continue
-                val name = pair.key!!
-                if (pair.isEncoded) builder.addEncoded(name, value.toString())
-                else builder.add(name, value.toString())
+    // 将输入内容包装为带媒体类型的 Ktor 正文。
+    @JvmStatic
+    fun create(contentType: ContentType?, value: ByteArray, offset: Int, byteCount: Int): OutgoingContent {
+        require(offset in 0..value.size && byteCount in 0..(value.size - offset)) { "Invalid body byte range" }
+        return ByteArrayContent(value.copyOfRange(offset, offset + byteCount), contentType)
+    }
+
+    // 根据文件名推断请求媒体类型。
+    @JvmStatic
+    fun getMediaType(filename: String?): ContentType? = filename?.let(ContentType::defaultForFilePath)
+
+    // 创建按需读取的文件上传正文。
+    @JvmStatic
+    fun fileBody(path: String, contentType: ContentType?): OutgoingContent =
+        FileBody(path, 0, contentType ?: getMediaType(path))
+
+    // 构造包含字段信息和内容的表单分片。
+    @JvmStatic
+    fun part(content: OutgoingContent): PartData = part(null, content)
+
+    // 构造包含字段信息和内容的表单分片。
+    @JvmStatic
+    fun part(headers: Headers?, content: OutgoingContent): PartData = PartData.BinaryChannelItem(
+        { content.readPart() },
+        Headers.build {
+            // 仅合并调用方提供的额外请求头。
+            if (headers != null) appendAll(headers)
+            content.contentType?.let { set(HttpHeaders.ContentType, it.toString()) }
+            content.contentLength?.let { set(HttpHeaders.ContentLength, it.toString()) }
+        },
+    )
+
+    // 构造包含字段信息和内容的表单分片。
+    @JvmStatic
+    fun part(key: String, filename: String?, content: OutgoingContent): PartData = part(Headers.build {
+        val name = quote(key)
+        // 普通表单字段不携带文件名。
+        val suffix = if (filename == null) "" else "; filename=${quote(filename)}"
+        append(HttpHeaders.ContentDisposition, "form-data; name=$name$suffix")
+    }, content)
+
+    // 转义表单名称以安全写入分片头。
+    private fun quote(value: String): String = "\"" + value.replace("\r", "%0D")
+        .replace("\n", "%0A").replace("\"", "%22") + "\""
+}
+
+internal class FileBody(
+    path: String,
+    private val skip: Long,
+    override val contentType: ContentType?,
+) : OutgoingContent.WriteChannelContent() {
+    private val path = Path(path)
+    override val contentLength: Long?
+        get() = SystemFileSystem.metadataOrNull(path)?.size?.let { (it - skip).coerceAtLeast(0) }
+
+    // 将请求体内容写入发送通道。
+    override suspend fun writeTo(channel: ByteWriteChannel) = withContext(Dispatchers.IO) {
+        require(skip >= 0)
+        SystemFileSystem.source(path).buffered().use { source ->
+            var remaining = skip
+            while (remaining > 0L) {
+                currentCoroutineContext().ensureActive()
+                val chunk = minOf(remaining, 65_536L)
+                source.skip(chunk)
+                remaining -= chunk
             }
-            return builder.build()
-        }
-
-        @JvmStatic
-        fun buildMultipartBody(
-            multiType: MediaType?, pairs: List<KeyValuePair>?, partList: List<MultipartBody.Part>?,
-        ): RequestBody {
-            val builder = MultipartBody.Builder().setType(multiType!!)
-            if (pairs != null) for (pair in pairs) {
-                val value = pair.value ?: continue
-                builder.addFormDataPart(pair.key!!, value.toString())
+            val buffer = ByteArray(8192)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val count = source.readAtMostTo(buffer)
+                // 文件读完后停止写入。
+                if (count < 0) break
+                channel.writeFully(buffer, 0, count)
             }
-            if (partList != null) for (part in partList) builder.addPart(part)
-            return builder.build()
+        }
+    }
+}
+
+// 为分片提供按需启动的读取通道。
+private fun OutgoingContent.readPart(): ByteReadChannel = when (this) {
+    is OutgoingContent.ByteArrayContent -> ByteReadChannel(bytes())
+    is OutgoingContent.ReadChannelContent -> readFrom()
+    is OutgoingContent.WriteChannelContent -> MultipartPartChannel(this)
+    is OutgoingContent.ContentWrapper -> delegate().readPart()
+    is OutgoingContent.NoContent -> ByteReadChannel.Empty
+    else -> throw IOException("Unsupported multipart body type")
+}
+
+private class MultipartPartChannel(
+    private val content: OutgoingContent.WriteChannelContent,
+    private val channel: ByteChannel = ByteChannel(autoFlush = true),
+) : ByteReadChannel by channel {
+    @Volatile
+    private var producer: Job? = null
+
+    // Ktor's multipart copier checks this property before reading its buffer.
+    // Surface producer failure there as well as in awaitContent to avoid sending a truncated part.
+    override val isClosedForRead: Boolean
+        get() {
+            channel.closedCause?.let { throw it }
+            return channel.isClosedForRead
         }
 
-        @JvmStatic
-        fun getHttpUrl(url: String, queryList: List<KeyValuePair>?, paths: List<KeyValuePair>?): HttpUrl {
-            var address = url
-            if (paths != null) for (path in paths) {
-                val name = path.key
-                val value = requireNotNull(path.value) { "Path parameter \"$name\" value must not be null." }
-                val replacement = value.toString().canonicalizeForPath(path.isEncoded)
-                val newUrl = address.replace("{$name}", replacement)
-                require(!PATH_TRAVERSAL.matcher(newUrl).matches()) {
-                    "Path parameters shouldn't perform path traversal ('.' or '..'): $name is $value"
+    // 等待通道提供指定数量的数据或到达末尾。
+    override suspend fun awaitContent(min: Int): Boolean {
+        channel.closedCause?.let { throw it }
+        // 首次读取时才启动上传生产者。
+        if (producer == null) {
+            val job = CoroutineScope(currentCoroutineContext()).launch(start = CoroutineStart.LAZY) {
+                try {
+                    content.writeTo(channel)
+                    channel.flushAndClose()
+                } catch (failure: Throwable) {
+                    channel.cancel(failure)
                 }
-                address = newUrl
             }
-            val httpUrl = address.toHttpUrl()
-            if (queryList.isNullOrEmpty()) return httpUrl
-            val builder = httpUrl.newBuilder()
-            for (pair in queryList) {
-                val name = pair.key!!
-                val value = pair.value?.toString()
-                if (pair.isEncoded) builder.addEncodedQueryParameter(name, value)
-                else builder.addQueryParameter(name, value)
-            }
-            return builder.build()
+            producer = job
+            // 读取方已关闭时避免启动多余任务。
+            if (channel.isClosedForRead) job.cancel() else job.start()
         }
+        val ready = channel.awaitContent(min)
+        channel.closedCause?.let { throw it }
+        return ready
+    }
 
-        @JvmStatic
-        fun getMediaType(filename: String?): MediaType? {
-            if (filename == null) return null
-            val suffix = filename.substring(filename.lastIndexOf(".") + 1)
-            return URLConnection.guessContentTypeFromName(suffix)?.toMediaTypeOrNull()
-        }
-
-        @JvmStatic
-        fun getMediaTypeByUri(context: Context, uri: Uri): MediaType? {
-            if (uri.scheme!!.equals(ContentResolver.SCHEME_FILE)) return getMediaType(uri.lastPathSegment)
-            return context.contentResolver.getType(uri)?.toMediaTypeOrNull()
-        }
+    // 终止当前传输并通知相关协程。
+    override fun cancel(cause: Throwable?) {
+        channel.cancel(cause)
+        producer?.cancel(CancellationException("Multipart part canceled", cause))
     }
 }

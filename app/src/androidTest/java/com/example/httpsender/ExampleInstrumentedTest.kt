@@ -1,14 +1,17 @@
 package com.example.httpsender
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import rxhttp.wrapper.param.RxHttp
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
-import rxhttp.toAwaitString
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit.SECONDS
 
 /**
  * - Author: liujingxing
@@ -18,15 +21,38 @@ import rxhttp.toAwaitString
  */
 @RunWith(AndroidJUnit4::class)
 class ExampleInstrumentedTest {
-    // 在设备上核对示例应用包名，并限制真实网络请求的最长等待时间。
+    // 通过本机回环服务验证 Android 引擎发送的请求行和响应正文。
     @Test
-    fun useAppContext() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals(BuildConfig.APPLICATION_ID, context.packageName)
-        runBlocking {
-            withTimeout(30_000) {
-                RxHttp.get("https://www.wanandroid.com/article/list/0/json").toAwaitString().await()
+    fun executesRequestOnAndroid() = runBlocking {
+        val loopback = InetAddress.getByName("127.0.0.1")
+        val worker = Executors.newSingleThreadExecutor()
+        try {
+            ServerSocket(0, 1, loopback).use { server ->
+                val request = worker.submit<String> {
+                    server.accept().use { client ->
+                        client.soTimeout = 5_000
+                        val input = client.getInputStream().bufferedReader(Charsets.US_ASCII)
+                        val firstLine = requireNotNull(input.readLine())
+                        while (!input.readLine().isNullOrEmpty()) {
+                            // Read all request headers before sending a response.
+                        }
+                        val response = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+                        client.getOutputStream().write(response.toByteArray(Charsets.US_ASCII))
+                        firstLine
+                    }
+                }
+                RxHttp.get("http://127.0.0.1:${server.localPort}/ping")
+                    .setAssemblyEnabled(false)
+                    .requestTimeout(5_000)
+                    .prepareRequest()
+                    .execute { response ->
+                        assertEquals(HttpStatusCode.OK, response.status)
+                        assertEquals("ok", response.bodyAsText())
+                    }
+                assertEquals("GET /ping HTTP/1.1", request.get(5, SECONDS))
             }
+        } finally {
+            worker.shutdownNow()
         }
     }
 }

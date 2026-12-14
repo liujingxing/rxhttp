@@ -1,77 +1,97 @@
 package rxhttp.wrapper.param
 
-import okhttp3.MediaType
-import okhttp3.MultipartBody
-import okhttp3.MultipartBody.Part
-import okhttp3.RequestBody
+import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.client.request.forms.formData
+import io.ktor.http.ContentType
+import io.ktor.http.HttpMethod
+import io.ktor.http.Url
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.content.PartData
+import io.ktor.http.content.TextContent
+import io.ktor.http.decodeURLQueryComponent
+import io.ktor.http.encodeURLParameter
 import rxhttp.wrapper.entity.KeyValuePair
-import rxhttp.wrapper.utils.BuildUtil
-import rxhttp.wrapper.utils.CacheUtil
 
-open class FormParam(url: String, method: Method) : AbstractBodyParam<FormParam>(url, method), IPart<FormParam> {
-    private var multiType: MediaType? = null
-    private var partList: MutableList<Part>? = null
-    private var bodyParam: MutableList<KeyValuePair>? = null
+/**
+ * - Author: liujingxing
+ * - Date: 2026-12-11 18:04:21 (UTC+08:00)
+ * - AI Tool: OpenAI Codex
+ * - AI Model: `GPT-6.3 Astra`
+ */
+open class FormParam(url: String, method: HttpMethod) : AbstractBodyParam<FormParam>(url, method), IPart<FormParam> {
+    val bodyParam = mutableListOf<KeyValuePair>()
+    val partList = mutableListOf<PartData>()
+    var multiType: ContentType? = null
+        private set
 
-    override fun add(key: String?, value: Any?): FormParam =
-        if (value == null) this else add(KeyValuePair(key, value))
-
-    open fun addEncoded(key: String?, value: Any?): FormParam =
-        if (value == null) this else add(KeyValuePair(key, value, true))
-
-    open fun addAllEncoded(map: Map<String, *>): FormParam {
-        for ((key, value) in map) addEncoded(key, value)
-        return this
+    // 按当前参数类型接收字段并保留链式调用。
+    override fun add(key: String, value: Any?): FormParam = apply {
+        // 忽略没有内容的表单字段。
+        if (value != null) bodyParam.add(KeyValuePair(key, value))
     }
 
-    open fun removeAllBody(key: String?) = apply { remove(bodyParam, key) }
-    open fun removeAllBody() = apply { bodyParam?.clear() }
-
-    open operator fun set(key: String?, value: Any?): FormParam {
-        removeAllBody(key)
-        return add(key, value)
+    // 追加已编码字段以避免重复转义。
+    fun addEncoded(key: String, value: Any?): FormParam = apply {
+        // 已编码字段同样忽略空值。
+        if (value != null) bodyParam.add(KeyValuePair(key, value, true))
     }
 
-    open fun setEncoded(key: String?, value: Any?): FormParam {
-        removeAllBody(key)
-        return addEncoded(key, value)
+    // 批量追加已完成编码的参数。
+    fun addAllEncoded(map: Map<String, *>): FormParam = apply {
+        map.forEach { (key, value) -> addEncoded(key, value) }
     }
 
-    private fun add(pair: KeyValuePair): FormParam {
-        if (bodyParam == null) bodyParam = ArrayList()
-        bodyParam!!.add(pair)
-        return this
+    // 清理匹配的表单字段。
+    fun removeAllBody(key: String): FormParam = apply { bodyParam.removeAll { it.key == key } }
+    // 清理匹配的表单字段。
+    fun removeAllBody(): FormParam = apply { bodyParam.clear() }
+    // 替换同名字段并保持其他参数。
+    fun set(key: String, value: Any?): FormParam = removeAllBody(key).add(key, value)
+    // 用已编码值替换同名字段。
+    fun setEncoded(key: String, value: Any?): FormParam = removeAllBody(key).addEncoded(key, value)
+    // 指定分片请求的媒体子类型。
+    fun setMultiType(type: ContentType?): FormParam = apply { multiType = type }
+    // 判断是否需要以分片形式发送。
+    fun isMultipart(): Boolean = multiType != null
+    // 将独立分片加入上传表单。
+    final override fun addPart(part: PartData): FormParam = apply {
+        partList.add(part)
+        // 未指定子类型时文件分片采用表单格式。
+        if (multiType == null) multiType = ContentType.MultiPart.FormData
     }
 
-    override fun addPart(part: Part): FormParam {
-        if (partList == null) {
-            partList = ArrayList()
-            if (!isMultipart()) setMultiType(MultipartBody.FORM)
+    // 获取当前参数对应的请求体，无正文时返回空值。
+    override fun getRequestBody(): OutgoingContent {
+        val type = multiType
+        // 分片表单与普通表单使用不同的编码器。
+        if (type != null) {
+            val fields = formData {
+                for ((key, value, encoded) in bodyParam) {
+                    append(
+                        // 分片字段名需要恢复成原始文本。
+                        if (encoded) key.decodeURLQueryComponent(plusIsSpace = true) else key,
+                        // 避免分片字段值重复转义。
+                        if (encoded) value.toString().decodeURLQueryComponent(plusIsSpace = true) else value.toString(),
+                    )
+                }
+            }
+            val body = MultiPartFormDataContent(fields + partList)
+            // 自定义子类型需要替换默认媒体类型。
+            return if (type == ContentType.MultiPart.FormData) body else MultiPartFormDataContent(
+                fields + partList, body.boundary, type.withParameter("boundary", body.boundary),
+            )
         }
-        partList!!.add(part)
-        return this
+        val form = bodyParam.joinToString("&") { (key, value, encoded) ->
+            // 已编码的键值保持原始转义。
+            if (encoded) "$key=$value"
+            else "${key.encodeURLParameter(spaceToPlus = false)}=${value.toString().encodeURLParameter(spaceToPlus = false)}"
+        }
+        return TextContent(form, ContentType.Application.FormUrlEncoded)
     }
 
-    open fun setMultiType(multiType: MediaType?) = apply { this.multiType = multiType }
-    open fun isMultipart() = multiType != null
-    open fun getMultiType() = multiType
-
-    override fun getRequestBody(): RequestBody =
-        if (isMultipart()) BuildUtil.buildMultipartBody(multiType, bodyParam, partList)
-        else BuildUtil.buildFormBody(bodyParam)
-
-    open fun getPartList() = partList
-    open fun getBodyParam() = bodyParam
-
-    override fun buildCacheKey(): String {
-        val pairs = ArrayList<KeyValuePair>()
-        getQueryParam()?.let { pairs.addAll(it) }
-        bodyParam?.let { pairs.addAll(it) }
-        return BuildUtil.getHttpUrl(getSimpleUrl(), CacheUtil.excludeCacheKey(pairs), getPaths()).toString()
-    }
-
-    override fun toString(): String {
-        val url = if (getSimpleUrl().startsWith("http")) getUrl() else getSimpleUrl()
-        return "FormParam{url = $url bodyParam = $bodyParam}"
+    // 排除动态字段后生成请求缓存键。
+    override fun cacheKeyFactory(url: Url): (Set<String>) -> String {
+        val snapshot = bodyParam.toList()
+        return queryCacheKey(url) { excluded -> snapshot.filterNot { it.key in excluded } }
     }
 }

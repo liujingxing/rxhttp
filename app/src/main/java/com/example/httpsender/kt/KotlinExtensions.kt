@@ -4,13 +4,13 @@ import com.example.httpsender.AppHolder
 import com.example.httpsender.ExceptionHelper
 import com.example.httpsender.Tip
 import com.google.gson.JsonSyntaxException
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.TimeoutCancellationException
 import rxhttp.wrapper.exception.HttpStatusCodeException
 import rxhttp.wrapper.exception.ParseException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
-import java.util.concurrent.TimeoutException
 
 /**
  * User: ljx
@@ -47,9 +47,9 @@ val Throwable.errorMsg: String
                 "网络连接不可用，请稍后重试！"
         // 将协程和网络超时统一映射。
         } else if (
-            this is SocketTimeoutException  //okhttp全局设置超时
-            || this is TimeoutException     //rxjava中的timeout方法超时
-            || this is TimeoutCancellationException  //协程超时
+            this is SocketTimeoutException
+            || this is HttpRequestTimeoutException
+            || this is TimeoutCancellationException
         ) {
             "连接超时,请稍后再试"
         // 连接失败与请求超时分别提示。

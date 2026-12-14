@@ -2,6 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.android.application)
     alias(libs.plugins.ksp)
 }
@@ -70,6 +71,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(libs.gson)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.foundation)
@@ -87,42 +89,13 @@ dependencies {
     implementation(libs.androidx.lifecycle.service)
 
     implementation(projects.rxhttp)
+    implementation(projects.sampleShared)
     ksp(projects.rxhttpCompiler)
-
-    implementation(libs.okhttp)
-    testImplementation(libs.mockwebserver)
-
-//    implementation(libs.rxhttp)
-//    ksp(libs.rxhttp.compiler)
-//    kapt(libs.rxhttp.compiler)
-
-
-//    implementation(libs.rxhttp.converter.serialization)
-//    implementation(libs.rxhttp.converter.fastjson)
-//    implementation(libs.rxhttp.converter.jackson)
-//    implementation(libs.rxhttp.converter.moshi)
-//    implementation(libs.rxhttp.converter.protobuf)
-//    implementation(libs.rxhttp.converter.simplexml)
-
-    implementation(projects.rxhttpConverter.converterSerialization)
-    implementation(projects.rxhttpConverter.converterFastjson)
-    implementation(projects.rxhttpConverter.converterSimplexml)
-    implementation(projects.rxhttpConverter.converterProtobuf)
-    implementation(projects.rxhttpConverter.converterMoshi)
-    implementation(projects.rxhttpConverter.converterJackson)
 
     testImplementation(libs.junit)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.robolectric)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-
-    testImplementation(libs.kotlin.compile.testing.ksp)
-    testImplementation(libs.kotlinpoet)
-    testImplementation(libs.kotlinpoet.ksp)
-}
-
-// 本地编译测试直接调用 KspProvider，复用应用的处理器依赖。
-configurations.testImplementation {
-    extendsFrom(configurations.ksp.get())
+    testImplementation(libs.ktor.client.mock)
 }

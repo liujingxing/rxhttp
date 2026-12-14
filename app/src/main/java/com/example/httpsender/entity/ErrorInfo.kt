@@ -9,6 +9,7 @@ import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import rxhttp.wrapper.exception.HttpStatusCodeException
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import rxhttp.wrapper.exception.ParseException
 import java.util.concurrent.TimeoutException
 
@@ -19,8 +20,7 @@ import java.util.concurrent.TimeoutException
  * - AI Model: `GPT-6.3 Astra`
  */
 class ErrorInfo(val throwable: Throwable) {
-    // 仅从业务异常读取业务码。
-    val errorCode = if (throwable is ParseException) throwable.errorCode.toInt() else 0
+    val errorCode = (throwable as? ParseException)?.errorCode?.toIntOrNull() ?: 0
     // 按异常类型选择文案，未识别时保留原消息。
     val errorMsg = when (throwable) {
         // 解析域名失败时按网络状态选择提示。
@@ -37,7 +37,7 @@ class ErrorInfo(val throwable: Throwable) {
             throwable.message.orEmpty()
         }
         is JsonSyntaxException -> "数据解析失败,请稍后再试"
-        is SocketTimeoutException, is TimeoutException ->
+        is SocketTimeoutException, is TimeoutException, is HttpRequestTimeoutException ->
             getString(R.string.time_out_please_try_again_later)
         is ParseException -> throwable.message.orEmpty().ifEmpty { throwable.errorCode }
         else -> throwable.message.orEmpty()

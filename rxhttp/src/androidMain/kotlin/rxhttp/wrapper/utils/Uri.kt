@@ -25,7 +25,7 @@ fun Uri?.length(contentResolver: ContentResolver): Long {
     if (this == null) return -1L
     // 文件地址直接读取本地元数据。
     if (scheme == ContentResolver.SCHEME_FILE) {
-        return File(path).length()
+        return path?.let { File(it).length() } ?: -1L
     }
     return try {
         contentResolver.openFileDescriptor(this, "r").use { it?.statSize ?: -1 }

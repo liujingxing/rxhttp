@@ -8,7 +8,6 @@ dependencies {
     implementation(fileTree("libs") { include("*.jar") })
     implementation(libs.kotlinpoet)
     implementation(libs.kotlinpoet.ksp)
-//    implementation(libs.rxhttp.annotation)
     implementation(projects.rxhttpAnnotation)
     implementation(libs.symbol.processing.api)
 

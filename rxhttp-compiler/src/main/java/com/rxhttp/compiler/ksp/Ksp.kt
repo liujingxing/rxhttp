@@ -1,13 +1,14 @@
 package com.rxhttp.compiler.ksp
 
 import com.google.devtools.ksp.KspExperimental
-import com.google.devtools.ksp.getAnnotationsByType
 import com.google.devtools.ksp.getClassDeclarationByName
 import com.google.devtools.ksp.getConstructors
 import com.google.devtools.ksp.isPublic
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.ClassKind
+import com.google.devtools.ksp.symbol.KSAnnotated
+import com.google.devtools.ksp.symbol.KSAnnotation
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSNode
@@ -21,7 +22,6 @@ import com.rxhttp.compiler.K_ARRAY_TYPE
 import com.rxhttp.compiler.K_TYPE
 import com.rxhttp.compiler.isKps2
 import com.squareup.kotlinpoet.ANY
-import com.squareup.kotlinpoet.AnnotationSpec
 import com.squareup.kotlinpoet.BOOLEAN
 import com.squareup.kotlinpoet.BOOLEAN_ARRAY
 import com.squareup.kotlinpoet.BYTE
@@ -55,7 +55,6 @@ import com.squareup.kotlinpoet.ksp.TypeParameterResolver
 import com.squareup.kotlinpoet.ksp.toClassName
 import com.squareup.kotlinpoet.ksp.toTypeName
 import com.squareup.kotlinpoet.ksp.toTypeParameterResolver
-import org.jetbrains.annotations.Nullable
 
 /**
  * User: ljx
@@ -63,14 +62,21 @@ import org.jetbrains.annotations.Nullable
  * Time: 17:38
  */
 
-// 解析声明的完整限定名。
 //获取对象类型，包名+类名
 internal fun KSTypeReference.getQualifiedName() =
     resolve().declaration.qualifiedName?.asString()
 
-//获取方法名
-internal fun KSFunctionDeclaration.getFunName() = simpleName.asString()
+// 按限定名定位符号上的注解。
+internal fun KSAnnotated.annotation(qualifiedName: String): KSAnnotation? =
+    annotations.firstOrNull { it.annotationType.getQualifiedName() == qualifiedName }
 
+// 读取注解中指定名称的实参。
+internal fun KSAnnotation.argument(name: String): Any? =
+    arguments.firstOrNull { it.name?.asString() == name }?.value
+
+// 提取用于生成名称的字符串参数。
+internal fun KSAnnotation.stringArgument(name: String): String =
+    argument(name) as? String ?: ""
 
 // 将 KSP 参数转换为 KotlinPoet 声明，保留可空性和可变参数语义。
 @KspExperimental
@@ -78,7 +84,7 @@ internal fun KSValueParameter.toKParameterSpec(
     typeParamResolver: TypeParameterResolver = TypeParameterResolver.EMPTY
 ): ParameterSpec {
     val variableName = name!!.asString()
-    val isNullable = getAnnotationsByType(Nullable::class).firstOrNull() != null
+    val isNullable = annotation("org.jetbrains.annotations.Nullable") != null
     var typeName = type.toTypeName(typeParamResolver)
     // 兼容旧版KSP对Java可变参数的数组表示。
     if (isVararg && isJava() && !isKps2) {
@@ -143,25 +149,12 @@ fun KSFunctionDeclaration.isValid(typeCount: Int): Boolean {
     val firstParameterType = firstParameter.type.toTypeName()
     // 数组和可变参数均可接收类型列表。
     if (firstParameterType == K_ARRAY_TYPE || (firstParameterType == K_TYPE && firstParameter.isVararg)) {
-        //3、第一个参数为Type类型数组 或 Type类型可变参数, 有效
         return true
     }
     //4、构造方法参数数量小于泛型数量，无效
     if (parameters.size < typeCount) return false
-    //5、构造方法前n个参数，皆为Type类型，有效  n为泛型数量
+    // 每个泛型参数对应一个前置 KType。
     return parameters.take(typeCount).all { K_TYPE == it.type.toTypeName() }
-}
-
-//获取onParser方法返回类型
-fun KSClassDeclaration.findOnParserFunReturnType(): TypeName? {
-    val ksFunction = getAllFunctions().find {
-        it.isPublic() &&
-                !it.modifiers.contains(Modifier.JAVA_STATIC) &&
-                it.getFunName() == "onParse" &&
-                it.parameters.size == 1 &&
-                it.parameters[0].type.getQualifiedName() == "okhttp3.Response"
-    }
-    return ksFunction?.returnType?.toTypeName(typeParameters.toTypeParameterResolver())
 }
 
 /**
@@ -171,10 +164,9 @@ fun KSClassDeclaration.findOnParserFunReturnType(): TypeName? {
 fun KSClassDeclaration.getParserTypeParam(typeNameMap: Map<String, TypeName>? = null): TypeName? {
     val className = qualifiedName?.asString()
     val parserName = "rxhttp.wrapper.parse.Parser"
-    val typeParserName = "rxhttp.wrapper.parse.TypeParser"
     val typeParameters = typeParameters
     // 找到解析器基类后提取结果类型。
-    if (parserName == className || typeParserName == className) {
+    if (parserName == className) {
         return typeNameMap?.get(typeParameters.first().name.asString())
     }
     val typeParamResolver = typeParameters.toTypeParameterResolver()
@@ -198,7 +190,8 @@ fun KSClassDeclaration.getParserTypeParam(typeNameMap: Map<String, TypeName>? = 
                 return answer
             }
         } else {
-            (ksDeclaration as KSClassDeclaration).getParserTypeParam()
+            // 非泛型中间类仍可能继承带具体结果类型的解析器。
+            (ksDeclaration as KSClassDeclaration).getParserTypeParam()?.let { return it }
         }
     }
     return null
@@ -232,6 +225,7 @@ fun KSClassDeclaration.getPublicConstructors() = getConstructors().filter { it.i
 
 // 沿继承关系判断是否实现指定类型。
 internal fun KSType.instanceOf(className: String, resolver: Resolver): Boolean {
+    // 依赖不可见时跳过该符号。
     val ksClass = resolver.getClassDeclarationByName(className) ?: return false
     return ksClass.asStarProjectedType().isAssignableFrom(this)
 }
@@ -239,7 +233,7 @@ internal fun KSType.instanceOf(className: String, resolver: Resolver): Boolean {
 // 判断声明是否可从Java静态访问。
 @KspExperimental
 internal fun KSPropertyDeclaration.isStaticToJava(): Boolean {
-    return getAnnotationsByType(JvmField::class).firstOrNull() != null
+    return annotation("kotlin.jvm.JvmField") != null
             || Modifier.CONST in modifiers
 }
 
@@ -281,18 +275,11 @@ internal fun KSPLogger.error(throwable: Throwable, ksNode: KSNode) {
 // 将首字母转为大写。
 internal fun String.firstLetterUpperCase(): String {
     val charArray = toCharArray()
+    // 空名称无需转换首字母。
     val firstChar = charArray.firstOrNull() ?: return this
     // 仅转换 ASCII 小写首字母。
     if (firstChar.code in 97..122) {
         charArray[0] = firstChar.minus(32)
     }
     return String(charArray)
-}
-
-// 解析声明在JVM上的实际名称。
-internal fun getJvmName(name: String): AnnotationSpec {
-    return AnnotationSpec.builder(JvmName::class)
-        .addMember("\"$name\"")
-        .useSiteTarget(AnnotationSpec.UseSiteTarget.GET)
-        .build()
 }

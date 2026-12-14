@@ -1,46 +1,57 @@
 package rxhttp.wrapper.entity
 
-open class Progress<T>(
-    currentSize: Long,
-    totalSize: Long,
-    speed: Long,
+import kotlin.time.TimeSource
+
+/**
+ * - Author: liujingxing
+ * - Date: 2026-12-11 18:04:21 (UTC+08:00)
+ * - AI Tool: OpenAI Codex
+ * - AI Model: `GPT-6.3 Astra`
+ */
+class Progress<T> private constructor(
+    val result: T?,
+    val currentSize: Long,
+    val totalSize: Long,
+    val speed: Long,
+    val isResult: Boolean,
 ) {
-    private val currentBytes = currentSize
-    private val totalBytes = totalSize
-    private val bytesPerSecond = speed
-    private var response: T? = null
+    constructor(result: T?) : this(result, 0, 0, 0, true)
+    constructor(currentSize: Long, totalSize: Long, speed: Long) :
+        this(null, currentSize, totalSize, speed, false)
 
-    constructor(result: T?) : this(0, 0, 0) {
-        response = result
+    // 未知总长不估算比例，已知比例限制在有效区间。
+    val fraction: Float get() = if (totalSize > 0) (currentSize.toFloat() / totalSize).coerceIn(0f, 1f) else 0f
+    val progress: Int get() = (fraction * 100).toInt()
+
+    // 依据剩余字节和速度估算耗时，信息不足时返回未知值。
+    fun calculateRemainingTime(): Long = when {
+        totalSize < 0 -> -1
+        totalSize <= currentSize -> 0
+        speed <= 0 -> -1
+        else -> (totalSize - currentSize - 1) / speed + 1
     }
+}
 
-    open val result: T? get() = response
-    open val currentSize: Long get() = currentBytes
-    open val totalSize: Long get() = totalBytes
-    open val speed: Long get() = bytesPerSecond
+internal class ProgressReporter(
+    minPeriod: Int,
+    private val callback: suspend (Long, Long, Long) -> Unit,
+) {
+    private val periodMillis = minPeriod.coerceAtLeast(0)
+    private var lastEmission = TimeSource.Monotonic.markNow()
+    private var lastSize = 0L
+    private var speed = 0L
+    private var hasEmitted = false
 
-    open fun calculateRemainingTime(): Long {
-        if (totalBytes == -1L) return -1
-        val remainingSize = totalBytes - currentBytes
-        if (remainingSize == 0L) return 0
-        if (bytesPerSecond == 0L) return -1
-        var remainingTime = remainingSize / bytesPerSecond
-        if (remainingSize % bytesPerSecond > 0) remainingTime++
-        return remainingTime
+    // 按采样间隔计算速度并交付最终进度。
+    suspend fun report(current: Long, total: Long) {
+        val elapsed = lastEmission.elapsedNow().inWholeMilliseconds
+        // 节流期间仍应交付最终进度。
+        if (hasEmitted && elapsed < periodMillis && current != total) return
+        // 两次采样之间存在时间差才能计算速度。
+        if (hasEmitted && elapsed > 0) speed = ((current - lastSize).coerceAtLeast(0) * 1_000.0 / elapsed).toLong()
+        hasEmitted = true
+        lastEmission = TimeSource.Monotonic.markNow()
+        lastSize = current
+        callback(current, total, speed)
     }
-
-    open val progress: Int get() = (fraction * 100).toInt()
-
-    open val fraction: Float
-        get() {
-            if (totalBytes == -1L) return 0f
-            require(totalBytes >= 0) { "totalSize must be greater than 0, but it was $totalBytes" }
-            require(currentBytes <= totalBytes) {
-                "totalSize can't be greater than totalSize, currentSize=$currentBytes totalSize=$totalBytes"
-            }
-            return currentBytes * 1.0f / totalBytes
-        }
-
-    override fun toString(): String =
-        "Progress{fraction=$fraction, currentSize=$currentBytes, totalSize=$totalBytes, speed=$bytesPerSecond}"
 }

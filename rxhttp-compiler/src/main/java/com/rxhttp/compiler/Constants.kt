@@ -16,7 +16,10 @@ const val rxhttp_package = "rxhttp_package"
 const val rxhttp_debug = "rxhttp_debug"
 const val rxhttp_android_platform = "rxhttp_android_platform"
 
-val rxhttpKClass = com.squareup.kotlinpoet.ClassName(rxHttpPackage, RxHttp)
+const val rxhttp_platform = "rxhttp_platform"
 
-val K_TYPE = com.squareup.kotlinpoet.ClassName("java.lang.reflect", "Type")
-val K_ARRAY_TYPE = ARRAY.parameterizedBy(K_TYPE)
+val rxhttpKClass get() = com.squareup.kotlinpoet.ClassName(rxHttpPackage, RxHttp)
+
+// 各平台的泛型解析器统一接收 Kotlin 类型。
+val K_TYPE = com.squareup.kotlinpoet.ClassName("kotlin.reflect", "KType")
+val K_ARRAY_TYPE get() = ARRAY.parameterizedBy(K_TYPE)

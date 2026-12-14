@@ -6,8 +6,8 @@ import com.example.httpsender.entity.DownloadTask
 import com.example.httpsender.utils.Preferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import rxhttp.RxHttpPlugins
 import rxhttp.awaitResult
 import rxhttp.wrapper.param.RxHttp
 import java.io.File
@@ -36,7 +36,7 @@ object MultiTaskAwaitDownloader {
     @JvmStatic
     val allTask = ArrayList<DownloadTask>() //所有下载任务
     private val waitTask = LinkedList<DownloadTask>() //等待下载的任务
-    private val downloadingTask = LinkedList<DownloadTask>() //下载中的任务
+    private val downloadingTask = mutableMapOf<DownloadTask, Job>() //下载中的任务
 
     //记录每个文件的总大小，key为文件url
     private val lengthMap = HashMap<String, Long>()
@@ -87,6 +87,8 @@ object MultiTaskAwaitDownloader {
     // 按并发限制调度单个下载。
     @JvmStatic
     fun download(task: DownloadTask) {
+        // 每个任务只持有一个下载协程。
+        if (task in downloadingTask || task in waitTask) return
         // 并发已满时放入等待队列。
         if (downloadingTask.size >= MAX_TASK_COUNT) {
             //超过最大下载数，添加进等待队列
@@ -96,12 +98,8 @@ object MultiTaskAwaitDownloader {
             return
         }
         task.state = DOWNLOADING
-        updateTask(task)
-        downloadingTask.add(task)
-
-        CoroutineScope(Dispatchers.Main).launch {
+        val job = CoroutineScope(Dispatchers.Main).launch {
 //            RxHttp.get(task.url)
-//                .tag(task.url) //记录tag，手动取消下载时用到
 //                .toDownloadAwait(task.localPath, true) {
 //                    //下载进度回调,0-100，仅在进度有更新时才会回调
 //                    task.progress = it.progress        //当前进度 0-100
@@ -124,13 +122,16 @@ object MultiTaskAwaitDownloader {
 //                        task.state = FAIL
 //                    }
 //                }
-            //下载结束，不管任务成功还是失败，如果还有在等待的任务，都开启下一个任务
-            updateTask(task)
+        }
+        downloadingTask[task] = job
+        // 即使协程在首次调度前取消，也要释放并发名额。
+        job.invokeOnCompletion {
             downloadingTask.remove(task)
+            updateTask(task)
             waitTask.poll()?.let { download(it) }
         }
+        updateTask(task)
     }
-
 
     // 持久化文件总长度。
     private fun saveTotalSize(map: HashMap<String, Long>) {
@@ -146,7 +147,7 @@ object MultiTaskAwaitDownloader {
     //关闭所有任务
     @JvmStatic
     fun cancelAllTask() {
-        var iterator = waitTask.iterator()
+        val iterator = waitTask.iterator()
         while (iterator.hasNext()) {
             val task = iterator.next()
             task.state = CANCEL
@@ -154,12 +155,10 @@ object MultiTaskAwaitDownloader {
             updateTask(task)
         }
 
-        iterator = downloadingTask.iterator()
-        while (iterator.hasNext()) {
-            val task = iterator.next()
-            iterator.remove()
-            RxHttpPlugins.cancelAll(task.url)
+        // 取消会触发完成回调，遍历快照避免同时修改集合。
+        for ((task, job) in downloadingTask.toList()) {
             task.state = CANCEL
+            job.cancel()
             updateTask(task)
         }
     }
@@ -175,9 +174,9 @@ object MultiTaskAwaitDownloader {
     //暂停下载
     @JvmStatic
     fun pauseTask(task: DownloadTask) {
-        //根据tag取消下载
-        RxHttpPlugins.cancelAll(task.url)
+        val job = downloadingTask[task] ?: return
         task.state = PAUSED
+        job.cancel()
         updateTask(task)
     }
 

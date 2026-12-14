@@ -1,69 +1,21 @@
-## 注意
+# Maven JVM runtime
 
-- RxHttp支持`RxJava2和RxJava3`，依赖时需要选择对应的注解处理器，如不需要支持RxJava，则可不选择注解处理器
+Use `io.github.liujingxing:rxhttp-jvm` from Maven Central. Apache5 is included as the default Ktor engine. Replace `4.0.0` with your published version.
+
+Generic parsers can expose a companion `create<T>()` factory or accept Kotlin `KType` in the constructor. To use Gson, add `io.ktor:ktor-serialization-gson-jvm` matching the Ktor version and register `gson()` in the client’s `ContentNegotiation` configuration.
+
+The dependency below supplies the runtime. RxHttp 4 generates request builders only through KSP. Generate them in a [Kotlin/JVM module](integration-tests/jvm-consumer/build.gradle.kts) and consume that module from Maven.
 
 ```xml
+<properties>
+    <rxhttp.version>4.0.0</rxhttp.version>
+</properties>
+
 <dependencies>
-
-    <!--必须-->
     <dependency>
-        <groupId>com.squareup.okhttp3</groupId>
-        <artifactId>okhttp</artifactId>
-        <version>4.12.0</version>
+        <groupId>io.github.liujingxing</groupId>
+        <artifactId>rxhttp-jvm</artifactId>
+        <version>${rxhttp.version}</version>
     </dependency>
-
-    <!--必须-->
-    <dependency>
-        <groupId>com.github.liujingxing.rxhttp</groupId>
-        <artifactId>rxhttp</artifactId>
-        <version>3.5.2</version>
-    </dependency>
-
-    <!-- 非必须 RxJava2/RxJava3 二选一或都不选 -->
-    <!-- <dependency>
-        <groupId>io.reactivex.rxjava2</groupId>
-        <artifactId>rxjava</artifactId>
-        <version>2.2.8</version>
-    </dependency> -->
-
-    <dependency>
-        <groupId>io.reactivex.rxjava3</groupId>
-        <artifactId>rxjava</artifactId>
-        <version>3.1.5</version>
-    </dependency>
-
 </dependencies>
-
-<build>
-    <plugins>
-        <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-compiler-plugin</artifactId>
-            <version>3.8.1</version>
-            <configuration>
-                <source>1.8</source>
-                <target>1.8</target>
-                <!--必须-->
-                <annotationProcessorPaths>
-                    <path>
-                        <groupId>com.github.liujingxing.rxhttp</groupId>
-                        <artifactId>rxhttp-compiler</artifactId>
-                        <version>3.5.2</version>
-                    </path>
-                </annotationProcessorPaths>
-
-                <!--RxJava注解处理器，非必须-->
-                <annotationProcessors>
-                    <!--以下两个注解处理器，分别对应RxJava2/RxJava3，二选一即可 -->
-                    <!-- <annotationProcessor>
-                        com.rxhttp.compiler.maven.AnnotationRxJava2Processor
-                    </annotationProcessor> -->
-                    <annotationProcessor>
-                        com.rxhttp.compiler.maven.AnnotationRxJava3Processor
-                    </annotationProcessor>
-                </annotationProcessors>
-            </configuration>
-        </plugin>
-    </plugins>
-</build>
 ```

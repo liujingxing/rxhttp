@@ -1,20 +1,21 @@
 # RxHttp 开发指南
 
-RxHttp 是基于 OkHttp 的 HTTP 客户端库。运行时和编译期生成的代码共同提供调用 API，修改公开接口时要检查 Java 和 Kotlin 两侧的调用方式。
+RxHttp 是基于 Ktor 的 Kotlin 多平台 HTTP 客户端库。运行时和编译期生成的代码共同提供调用 API，修改公开接口时要检查 Java 和 Kotlin 两侧的调用方式。
 
 ## 项目结构
 
 | 模块 | 职责 |
 | --- | --- |
-| `rxhttp` | 核心运行时。请求参数、解析器、协程、缓存等实现位于 `src/main/java/rxhttp/wrapper/`。 |
-| `rxhttp-annotation` | Java 注解定义，供运行时和编译器共用。 |
-| `rxhttp-compiler` | 代码生成。入口为 `KspProcessor.kt` 和 `KaptProcessor.kt`，共享逻辑在 `common/`。 |
-| `rxhttp-converter` | 按序列化框架拆分的转换器子模块，如 `converter-moshi`。 |
+| `rxhttp` | 核心运行时。公共请求、解析和缓存位于 src/commonMain，平台实现分布于 jvmAndAndroidMain、jvmMain、androidMain 和 iosMain。 |
+| `rxhttp-annotation` | commonMain 中的 Kotlin 注解，供运行时和编译器共用。 |
+| `rxhttp-compiler` | 通过 KSP 生成 Kotlin 代码。处理器入口为 `KspProcessor.kt`。 |
 | `app` | Kotlin 和 Jetpack Compose 示例，通过 KSP 使用本地编译器模块。 |
+| `sample-shared` | 跨平台业务模型、响应解析器和公共 KSP 调用入口。 |
+| `integration-tests` | 独立 Gradle 构建，验证本地 Maven 产物的多平台与 Kotlin/JVM 接入。 |
 
 ## 本地环境
 
-- 使用 JDK 17 和仓库自带的 Gradle Wrapper。构建示例需要 Android SDK Platform 37.1，可在本地 `local.properties` 中设置 `sdk.dir`。
+- 使用 JDK 17 和仓库自带的 Gradle Wrapper。库和集成验证使用 Android SDK Platform 37.0，示例应用还需要 37.1，可在本地 `local.properties` 中设置 `sdk.dir`。
 - 模块清单和仓库配置见 `settings.gradle.kts`，依赖版本集中在 `gradle/libs.versions.toml`。核心库与编译器的 JVM 字节码目标为 1.8。
 
 ## 六项强制开发规则
@@ -72,8 +73,8 @@ class Example {}
 ## RxHttp 项目约定
 
 - 沿用所在文件的语言和格式。不要提交本机配置、缓存或 `build/` 下的生成文件。
-- 修改生成的 `RxHttp` API 时，从 `rxhttp-compiler/src/main/java/com/rxhttp/compiler/` 查找对应生成逻辑。涉及注解、泛型或方法签名时，同时检查 KSP 和 KAPT 两条路径。
-- 运行时版本号由 `copyJavaTemplates` 从版本目录中的 `rxhttp` 值注入。模板位于 `rxhttp/src/main/java-templates/rxhttp/internal/RxHttpVersion.kt`。
+- 修改生成的 `RxHttp` API 时，从 `rxhttp-compiler/src/main/java/com/rxhttp/compiler/` 查找对应生成逻辑。涉及注解、泛型或方法签名时，检查 KSP 在公共源码及 JVM 平台的生成结果。
+- 运行时版本号由 `generateRxHttpVersion` 从 Gradle 项目版本注入。模板位于 `rxhttp/src/main/java-templates/rxhttp/internal/RxHttpVersion.kt`。
 - 公开 API 或接入方式变化时，同步检查 `README.md`、`README_zh.md`、`maven_dependency.md` 和示例调用。
 
 ## 验证
@@ -82,10 +83,8 @@ class Example {}
 
 | 改动范围 | 命令 |
 | --- | --- |
-| 核心运行时 | `./gradlew :rxhttp:test` |
-| 示例中的异步请求和编译器测试 | `./gradlew :app:testDebugUnitTest` |
-| 注解、生成代码、转换器或示例集成 | `./gradlew :app:assembleDebug` |
+| 核心与注解 | `./gradlew :rxhttp:jvmTest :rxhttp:testAndroidHostTest :rxhttp-annotation:jvmTest` |
+| 共享示例 | `./gradlew :sample-shared:jvmTest :sample-shared:testAndroidHostTest :sample-shared:compileKotlinIosArm64 :sample-shared:compileKotlinIosSimulatorArm64` |
+| 编译器和应用 | `./gradlew test :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug` |
 
-网络行为测试可参考 `AsyncTest.kt`，使用 MockWebServer 构造响应。编译器测试见 `app/src/test/java/com/rxhttp/compiler/KspProcessorTest.kt`。用例验证 KSP 生成入口及泛型推导，验证生成代码能正常编译时还需构建示例。
-
-示例使用 KSP 构建。运行 `./gradlew :rxhttp-compiler:test` 可单独验证 KAPT 处理器的生成结果。
+网络测试使用 Ktor `MockEngine`。KSP 由示例、`KspProcessorTest` 和独立消费项目验证。具体流程见[代码逻辑与测试](docs/代码逻辑与测试.md)。本地发布验证使用 `publishAllPublicationsToVerificationRepository`。

@@ -5,13 +5,13 @@ import androidx.core.net.toUri
 import com.example.httpsender.entity.*
 import com.example.httpsender.kt.errorMsg
 import com.example.httpsender.kt.show
+import com.example.httpsender.shared.generated.toAwaitResponse
 import com.google.gson.Gson
 import java.io.File
 import java.util.*
 import kotlinx.coroutines.flow.catch
 import rxhttp.*
 import rxhttp.wrapper.param.RxHttp
-import rxhttp.wrapper.param.toAwaitResponse
 
 /**
  * - Author: liujingxing
@@ -25,7 +25,7 @@ internal class AwaitRequests(private val context: Context) : Requests() {
     override suspend fun sendGet() {
         RxHttp.get("/article/list/0/json")
             .toAwaitResponse<PageList<Article>>()
-            .toAwaitOkResponse()
+            .toAwaitRxHttpResponse()
             .awaitResult {
                 val list = it.body()
                 val response = it.raw()
@@ -98,20 +98,6 @@ internal class AwaitRequests(private val context: Context) : Requests() {
             .toAwaitString()
             .awaitResult {
                 result = it
-            }.onFailure {
-                result = it.errorMsg
-                it.show()
-            }
-    }
-
-    // 提交 XML 请求并解析线路信息。
-    override suspend fun xmlConverter() {
-        RxHttp.postBody("http://webservices.nextbus.com/service/publicXMLFeed?command=routeConfig&a=sf-muni")
-            .setBody(Name("张三"))
-            .setXmlConverter()
-            .toAwait<NewsDataXml>()
-            .awaitResult {
-                result = Gson().toJson(it)
             }.onFailure {
                 result = it.errorMsg
                 it.show()

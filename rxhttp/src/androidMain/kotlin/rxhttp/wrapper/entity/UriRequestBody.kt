@@ -1,58 +1,52 @@
 package rxhttp.wrapper.entity
 
-import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
+import io.ktor.http.ContentType
+import io.ktor.http.content.OutgoingContent
+import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.writeFully
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import rxhttp.wrapper.utils.length
-import okhttp3.MediaType
-import okhttp3.RequestBody
-import okio.BufferedSink
-import okio.Source
-import okio.source
-import rxhttp.wrapper.OkHttpCompat
 import java.io.IOException
-import java.io.InputStream
 
-open class UriRequestBody(
-    context: Context,
-    private val uri: Uri?,
+/**
+ * - Author: liujingxing
+ * - Date: 2026-12-11 18:04:21 (UTC+08:00)
+ * - AI Tool: OpenAI Codex
+ * - AI Model: `GPT-6.3 Astra`
+ */
+class UriRequestBody(
+    private val context: Context,
+    private val uri: Uri,
     private val skipSize: Long,
-    private val mediaType: MediaType?,
-) : RequestBody() {
-    private val contentResolver: ContentResolver
+    override val contentType: ContentType?,
+) : OutgoingContent.WriteChannelContent() {
+    override val contentLength: Long?
+        get() = uri.length(context).takeIf { it > 0 }?.let { (it - skipSize).coerceAtLeast(0) }
 
-    init {
-        require(skipSize >= 0) { "skipSize >= 0 required but it was $skipSize" }
-        contentResolver = context.contentResolver
-    }
-
-    override fun contentType(): MediaType? = mediaType
-
-    @Throws(IOException::class)
-    override fun contentLength(): Long {
-        val fileLength = uri.length(contentResolver)
-        require(skipSize <= 0 || skipSize <= fileLength) {
-            "skipSize cannot be larger than the file length. The file length is $fileLength, but it was $skipSize"
-        }
-        return fileLength - skipSize
-    }
-
-    @Throws(IOException::class)
-    override fun writeTo(sink: BufferedSink) {
-        var input: InputStream? = null
-        var source: Source? = null
-        try {
-            input = contentResolver.openInputStream(uri)!!
-            if (skipSize > 0) {
-                val skip = input.skip(skipSize)
-                require(skip == skipSize) {
-                    "Expected to skip $skipSize bytes, actually skipped $skip bytes"
-                }
+    // 将请求体内容写入发送通道。
+    override suspend fun writeTo(channel: ByteWriteChannel) = withContext(Dispatchers.IO) {
+        require(skipSize >= 0)
+        val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open $uri")
+        input.use {
+            var remaining = skipSize
+            while (remaining > 0) {
+                val skipped = it.skip(remaining)
+                // 按实际跳过的字节数更新偏移。
+                if (skipped > 0) remaining -= skipped
+                // 无法跳过时尝试读取一个字节以区分流结束。
+                else if (it.read() == -1) throw IOException("Upload offset exceeds source size")
+                else remaining--
             }
-            source = input.source()
-            sink.writeAll(source)
-        } finally {
-            OkHttpCompat.closeQuietly(source, input)
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = it.read(buffer)
+                // 读到末尾后停止上传。
+                if (count < 0) break
+                channel.writeFully(buffer, 0, count)
+            }
         }
     }
 }
