@@ -10,7 +10,6 @@ import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
 import com.rxhttp.compiler.common.versionCompare
 import com.rxhttp.compiler.ksp.BaseRxHttpGenerator
-import com.rxhttp.compiler.ksp.ClassHelper
 import com.rxhttp.compiler.ksp.ConverterVisitor
 import com.rxhttp.compiler.ksp.DefaultDomainVisitor
 import com.rxhttp.compiler.ksp.DomainVisitor
@@ -59,9 +58,7 @@ class KspProcessor(private val env: SymbolProcessorEnvironment) : SymbolProcesso
         processed = true
 
         rxHttpPackage = options[rxhttp_package] ?: defaultPackageName
-        initRxJavaVersion(options[rxhttp_rxjava])
 
-        ClassHelper().generatorStaticClass(codeGenerator)
         KClassHelper(androidPlatform).generatorStaticClass(codeGenerator)
 
         // 没有源文件时跳过生成。

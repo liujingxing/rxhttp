@@ -2,7 +2,6 @@ package com.rxhttp.compiler.common
 
 import com.rxhttp.compiler.K_ARRAY_TYPE
 import com.rxhttp.compiler.K_TYPE
-import com.rxhttp.compiler.isDependenceRxJava
 import com.rxhttp.compiler.ksp.isVararg
 import com.rxhttp.compiler.ksp.parameterizedBy
 import com.rxhttp.compiler.rxHttpPackage
@@ -30,7 +29,6 @@ import java.util.Locale
 
 // 创建RxHttp扩展文件的生成模型。
 fun getRxHttpExtensionFileSpec(
-    toObservableXxxFunList: List<FunSpec>,
     toAwaitXxxFunList: List<FunSpec>,
     toFlowXxxFunList: List<FunSpec>,
 ): FileSpec {
@@ -38,8 +36,6 @@ fun getRxHttpExtensionFileSpec(
     val listT = LIST.parameterizedBy(t)
     val reifiedT = t.copy(reified = true)
     val baseRxHttpName = rxhttpKClass.peerClass("BaseRxHttp")
-    val observableCall = rxhttpKClass.peerClass("ObservableCall")
-    val observableCallT = observableCall.parameterizedBy("T")
 
     val fileSpecBuilder = FileSpec.builder(rxHttpPackage, "RxHttpExtension")
         .addImport("rxhttp.wrapper.utils", "javaTypeOf")
@@ -61,28 +57,6 @@ fun getRxHttpExtensionFileSpec(
         .returns(t)
         .build()
         .apply { fileSpecBuilder.addFunction(this) }
-
-    // 启用 RxJava 后才引入响应式 API。
-    if (isDependenceRxJava()) {
-        FunSpec.builder("toObservableList")
-            .addModifiers(KModifier.INLINE)
-            .receiver(baseRxHttpName)
-            .addTypeVariable(reifiedT)
-            .addStatement("return toObservable<List<T>>()")
-            .returns(observableCall.parameterizedBy("List<T>"))
-            .build()
-            .apply { fileSpecBuilder.addFunction(this) }
-
-        FunSpec.builder("toObservable")
-            .addModifiers(KModifier.INLINE)
-            .receiver(baseRxHttpName)
-            .addTypeVariable(reifiedT)
-            .addStatement("return toObservable<T>(javaTypeOf<T>())")
-            .returns(observableCallT)
-            .build()
-            .apply { fileSpecBuilder.addFunction(this) }
-        toObservableXxxFunList.forEach { fileSpecBuilder.addFunction(it) }
-    }
 
     toAwaitXxxFunList.forEach { fileSpecBuilder.addFunction(it) }
     toFlowXxxFunList.forEach { fileSpecBuilder.addFunction(it) }

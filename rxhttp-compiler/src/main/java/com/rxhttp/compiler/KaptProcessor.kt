@@ -58,7 +58,6 @@ open class KaptProcessor : AbstractProcessor() {
         incremental = (options[rxhttp_incremental] ?: "true").toBoolean()
         debug = options[rxhttp_debug].toBoolean()
         androidPlatform = (options[rxhttp_android_platform] ?: "true").toBoolean()
-        initRxJavaVersion(getRxJavaVersion(options))
     }
 
     // 列出处理器支持的注解。
@@ -76,7 +75,7 @@ open class KaptProcessor : AbstractProcessor() {
     // 声明编译器可接受的配置项。
     override fun getSupportedOptions(): MutableSet<String> {
         return mutableSetOf(
-            rxhttp_rxjava, rxhttp_package,
+            rxhttp_package,
             rxhttp_incremental, rxhttp_debug, rxhttp_android_platform
         ).apply {
             // 增量模式下声明处理器依赖关系。
@@ -84,9 +83,6 @@ open class KaptProcessor : AbstractProcessor() {
                 add("org.gradle.annotation.processing.aggregating")
         }
     }
-
-    // 选择生成代码使用的RxJava版本。
-    open fun getRxJavaVersion(map: Map<String, String>) = map[rxhttp_rxjava]
 
     // 判断是否生成Android相关代码。
     open fun isAndroidPlatform() = true

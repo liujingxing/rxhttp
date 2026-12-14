@@ -39,6 +39,6 @@ class AnnotationContractTest {
         }
         assertNull(Param::class.java.getMethod("methodName").defaultValue)
         assertNull(Parser::class.java.getMethod("name").defaultValue)
-        assertArrayEquals(emptyArray<Class<*>>(), Parser::class.java.getMethod("wrappers").defaultValue as Array<*>)
+        assertEquals(listOf("name"), Parser::class.java.declaredMethods.map { it.name })
     }
 }

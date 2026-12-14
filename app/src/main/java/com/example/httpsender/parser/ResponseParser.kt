@@ -1,6 +1,5 @@
 package com.example.httpsender.parser
 
-import com.example.httpsender.entity.PageList
 import com.example.httpsender.entity.Response
 import rxhttp.wrapper.annotation.Parser
 import rxhttp.wrapper.exception.ParseException
@@ -14,34 +13,19 @@ import java.lang.reflect.Type
  * User: ljx
  * Date: 2018/10/23
  * Time: 13:49
- *
- * 如果使用协程发送请求，wrappers属性可不设置，设置了也无效
  */
-@Parser(name = "Response", wrappers = [PageList::class])
+@Parser(name = "Response")
 open class ResponseParser<T> : TypeParser<T> {
     /**
      * 此构造方法可适用任意Class对象，但更多用于带泛型的Class对象，如：List<List<Student>>>
-     *
-     * 如Java环境中调用
-     * toObservable(new ResponseParser<List<List<Student>>>(){})
-     * 等价于kotlin环境下的
-     * toObservableResponse<List<List<Student>>>()
      *
      * 注：此构造方法一定要用protected关键字修饰，否则调用此构造方法将拿不到泛型类型
      */
     protected constructor() : super()
 
     /**
-     * 该解析器会生成以下系列方法，前3个kotlin环境调用，后4个Java环境调用，所有方法内部均会调用本构造方法
      * toFlowResponse<T>()
      * toAwaitResponse<T>()
-     * toObservableResponse<T>()
-     * toObservableResponse(Type)
-     * toObservableResponse(Class<T>)
-     * toObservableResponseList(Class<T>)
-     * toObservableResponsePageList(Class<T>)
-     *
-     * Flow/Await下 toXxxResponse<PageList<T>> 等同于 toObservableResponsePageList(Class<T>)
      */
     constructor(type: Type) : super(type)
 

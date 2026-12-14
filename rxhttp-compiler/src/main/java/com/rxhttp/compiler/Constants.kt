@@ -15,7 +15,6 @@ import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 const val RxHttp = "RxHttp"
 
 const val defaultPackageName = "rxhttp.wrapper.param"
-const val rxhttp_rxjava = "rxhttp_rxjava"
 const val rxhttp_package = "rxhttp_package"
 const val rxhttp_incremental = "rxhttp_incremental"
 const val rxhttp_debug = "rxhttp_debug"

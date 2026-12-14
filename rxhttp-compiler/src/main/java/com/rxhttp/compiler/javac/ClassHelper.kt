@@ -1,7 +1,5 @@
 package com.rxhttp.compiler.kapt
 
-import com.rxhttp.compiler.common.getObservableClass
-import com.rxhttp.compiler.isDependenceRxJava
 import com.rxhttp.compiler.rxHttpPackage
 import java.io.BufferedWriter
 import javax.annotation.processing.Filer
@@ -26,12 +24,6 @@ class ClassHelper(private val isAndroidPlatform: Boolean) {
         generatorRxHttpNoBodyParam(filer)
         generatorRxHttpJsonParam(filer)
         generatorRxHttpJsonArrayParam(filer)
-        // 启用 RxJava 后才引入响应式 API。
-        if (isDependenceRxJava()) {
-            getObservableClass().forEach { (t, u) ->
-                generatorClass(filer,t,u)
-            }
-        }
     }
 
     // 生成带请求体的通用参数包装类。

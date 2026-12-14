@@ -1,11 +1,7 @@
 package com.rxhttp.compiler.kapt
 
-import com.rxhttp.compiler.getClassPath
-import com.rxhttp.compiler.isDependenceRxJava
 import com.rxhttp.compiler.rxHttpPackage
-import com.rxhttp.compiler.rxhttpClass
 import com.squareup.javapoet.ClassName
-import com.squareup.javapoet.CodeBlock
 import com.squareup.javapoet.JavaFile
 import com.squareup.javapoet.MethodSpec
 import com.squareup.javapoet.TypeSpec
@@ -31,147 +27,10 @@ class BaseRxHttpGenerator(
         val parser = ClassName.get("rxhttp.wrapper.parse", "Parser")
         val parserT = parser.parameterizedBy(t)
         val smartParser = parser.peerClass("SmartParser")
-        val streamParser = parser.peerClass("StreamParser")
-
-        val rxJavaPlugins = ClassName.bestGuess(getClassPath("RxJavaPlugins"))
-        val logUtilName = ClassName.get("rxhttp.wrapper.utils", "LogUtil")
-        val consumer = ClassName.bestGuess(getClassPath("Consumer"))
-
         val responseName = ClassName.get("okhttp3", "Response")
         val type = ClassName.get("java.lang.reflect", "Type")
         val parameterizedType = ClassName.get("rxhttp.wrapper.entity", "ParameterizedTypeImpl")
-        val outputStreamFactory = ClassName.get("rxhttp.wrapper.callback", "OutputStreamFactory")
-        val fileOutputStreamFactory = outputStreamFactory.peerClass("FileOutputStreamFactory")
-        val uriOutputStreamFactory = outputStreamFactory.peerClass("UriOutputStreamFactory")
-        val observableCall = rxhttpClass.peerClass("ObservableCall")
-        val observableCallT = observableCall.parameterizedBy(t)
-
         val methodList = ArrayList<MethodSpec>() //方法集合
-
-        // 启用 RxJava 后才引入响应式 API。
-        if (isDependenceRxJava()) {
-            MethodSpec.methodBuilder("toObservable")
-                .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-                .addTypeVariable(t)
-                .addParameter(parserT, "parser")
-                .addStatement("return new ObservableCall(this, parser)")
-                .returns(observableCallT)
-                .build()
-                .apply { methodList.add(this) }
-
-            MethodSpec.methodBuilder("toObservable")
-                .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-                .addTypeVariable(t)
-                .addParameter(type, "type")
-                .addStatement("return toObservable(\$T.wrap(type))", smartParser)
-                .returns(observableCallT)
-                .build()
-                .apply { methodList.add(this) }
-
-            MethodSpec.methodBuilder("toObservable")
-                .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-                .addTypeVariable(t)
-                .addParameter(classTName, "clazz")
-                .addStatement("return toObservable((Type) clazz)")
-                .returns(observableCallT)
-                .build()
-                .apply { methodList.add(this) }
-
-            MethodSpec.methodBuilder("toObservableString")
-                .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-                .addStatement("return toObservable(String.class)")
-                .returns(observableCall.parameterizedBy(STRING))
-                .build()
-                .apply { methodList.add(this) }
-
-            MethodSpec.methodBuilder("toObservableList")
-                .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-                .addTypeVariable(t)
-                .addParameter(classTName, "clazz")
-                .addCode(
-                    """
-                Type typeList = ParameterizedTypeImpl.get(List.class, clazz);
-                return toObservable(typeList);
-            """.trimIndent()
-                )
-                .returns(observableCall.parameterizedBy(listTName))
-                .build()
-                .apply { methodList.add(this) }
-
-            MethodSpec.methodBuilder("toDownloadObservable")
-                .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-                .addParameter(STRING, "destPath")
-                .addStatement("return toDownloadObservable(destPath, false)")
-                .returns(observableCall.parameterizedBy(STRING))
-                .build()
-                .apply { methodList.add(this) }
-
-            MethodSpec.methodBuilder("toDownloadObservable")
-                .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-                .addParameter(STRING, "destPath")
-                .addParameter(Boolean::class.java, "append")
-                .addStatement(
-                    "return toDownloadObservable(new \$T(destPath), append)",
-                    fileOutputStreamFactory
-                )
-                .returns(observableCall.parameterizedBy(STRING))
-                .build()
-                .apply { methodList.add(this) }
-
-            // 仅为Android生成平台相关接口。
-            if (isAndroidPlatform) {
-                val context = ClassName.get("android.content", "Context")
-                val uri = ClassName.get("android.net", "Uri")
-
-                MethodSpec.methodBuilder("toDownloadObservable")
-                    .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-                    .addParameter(context, "context")
-                    .addParameter(uri, "uri")
-                    .addStatement("return toDownloadObservable(context, uri, false)")
-                    .returns(observableCall.parameterizedBy(uri))
-                    .build()
-                    .apply { methodList.add(this) }
-
-                MethodSpec.methodBuilder("toDownloadObservable")
-                    .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-                    .addParameter(context, "context")
-                    .addParameter(uri, "uri")
-                    .addParameter(Boolean::class.java, "append")
-                    .addStatement(
-                        "return toDownloadObservable(new \$T(context, uri), append)",
-                        uriOutputStreamFactory
-                    )
-                    .returns(observableCall.parameterizedBy( uri))
-                    .build()
-                    .apply { methodList.add(this) }
-            }
-
-            MethodSpec.methodBuilder("toDownloadObservable")
-                .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-                .addTypeVariable(t)
-                .addParameter(outputStreamFactory.parameterizedBy( t), "osFactory")
-                .addStatement("return toDownloadObservable(osFactory, false)")
-                .returns(observableCallT)
-                .build()
-                .apply { methodList.add(this) }
-
-            MethodSpec.methodBuilder("toDownloadObservable")
-                .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-                .addTypeVariable(t)
-                .addParameter(outputStreamFactory.parameterizedBy(t), "osFactory")
-                .addParameter(Boolean::class.java, "append")
-                .addCode(
-                    $$"""
-                if (append) {
-                    tag(OutputStreamFactory.class, osFactory);
-                }        
-                return toObservable(new $T<>(osFactory));
-            """.trimIndent(), streamParser
-                )
-                .returns(observableCallT)
-                .build()
-                .apply { methodList.add(this) }
-        }
 
         methodList.addAll(parserVisitor.getMethodList(filer))
 
@@ -245,25 +104,6 @@ class BaseRxHttpGenerator(
                 Time: 18:15
             """.trimIndent()
             )
-
-        // 启用 RxJava 后才引入响应式 API。
-        if (isDependenceRxJava()) {
-            val codeBlock = CodeBlock.of(
-                $$"""
-                $T<? super Throwable> errorHandler = $T.getErrorHandler();
-                if (errorHandler == null) {                                                
-                    /*                                                                     
-                    RxJava的一个重要的设计理念是：不吃掉任何一个异常, 即抛出的异常无人处理，便会导致程序崩溃                      
-                    这就会导致一个问题，当RxJava“downStream”取消订阅后，“upStream”仍有可能抛出异常，                
-                    这时由于已经取消订阅，“downStream”无法处理异常，此时的异常无人处理，便会导致程序崩溃                       
-                    */                                                                     
-                    RxJavaPlugins.setErrorHandler($T::logRxJavaError);                           
-                }
-                
-            """.trimIndent(), consumer, rxJavaPlugins, logUtilName
-            )
-            typeSpecBuilder.addStaticBlock(codeBlock)
-        }
 
         // Write file
         JavaFile.builder(rxHttpPackage, typeSpecBuilder.build())

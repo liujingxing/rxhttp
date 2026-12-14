@@ -30,7 +30,6 @@ import rxhttp.internal.userAgent
 open class LogUtil {
     companion object {
         private const val TAG = "RxHttp"
-        private const val TAG_RXJAVA = "RxHttp-RxJava"
         private var isDebug = false
         private var isSegmentPrint = false
         private var indentSpaces = -1
@@ -50,18 +49,6 @@ open class LogUtil {
         @JvmStatic
         fun isSegmentPrint(): Boolean {
             return isSegmentPrint
-        }
-
-        //Print RxJava Throwable
-        @JvmStatic
-        fun logRxJavaError(throwable: Throwable) {
-            if (!isDebug) return
-            val throwableName = throwable.javaClass.name
-            if (throwableName.equals("io.reactivex.rxjava3.exceptions.OnErrorNotImplementedException")
-                || throwableName.equals("io.reactivex.exceptions.OnErrorNotImplementedException")) {
-                return
-            }
-            Platform.get().loge(TAG_RXJAVA, throwable)
         }
 
         //Print message and throwable

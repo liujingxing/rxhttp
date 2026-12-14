@@ -5,8 +5,6 @@ import com.rxhttp.compiler.ksp.convert
 import com.squareup.kotlinpoet.LIST
 import com.squareup.kotlinpoet.STRING
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
-import com.rxhttp.compiler.kapt.maven.AnnotationRxJava2Processor
-import com.rxhttp.compiler.kapt.maven.AnnotationRxJava3Processor
 import com.squareup.kotlinpoet.INT
 import com.squareup.kotlinpoet.KModifier
 import com.squareup.kotlinpoet.ParameterSpec
@@ -33,19 +31,13 @@ class CompilerContractTest {
         assertEquals(annotations.map { it.name }.toSet(), processor.supportedAnnotationTypes)
         annotations.forEach { assertEquals(RetentionPolicy.CLASS, it.getAnnotation(Retention::class.java)?.value) }
         assertTrue(processor.supportedOptions.containsAll(
-            setOf(rxhttp_rxjava, rxhttp_package, rxhttp_android_platform, rxhttp_debug, rxhttp_incremental)))
+            setOf(rxhttp_package, rxhttp_android_platform, rxhttp_debug, rxhttp_incremental)))
         assertEquals("rxhttp.wrapper.param", defaultPackageName)
     }
 
-    // Maven 处理器必须各自选择对应的大版本，且不依赖 Android 类。
+    // 版本比较覆盖不同长度的版本号。
     @Test
-    fun platformSelection() {
-        val v2 = AnnotationRxJava2Processor()
-        val v3 = AnnotationRxJava3Processor()
-        assertFalse(v2.isAndroidPlatform())
-        assertFalse(v3.isAndroidPlatform())
-        assertEquals("rxjava2", v2.getRxJavaVersion(emptyMap()))
-        assertTrue(v3.getRxJavaVersion(emptyMap()).startsWith("3."))
+    fun compareVersions() {
         assertTrue("3.10.0".versionCompare("3.9.0") > 0)
         assertTrue("3.1".versionCompare("3.1.0") < 0)
         assertEquals(0, "3.1".versionCompare("3.1"))

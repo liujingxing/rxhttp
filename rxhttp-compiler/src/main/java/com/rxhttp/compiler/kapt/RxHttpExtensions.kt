@@ -6,7 +6,6 @@ import com.rxhttp.compiler.common.getTypeOfString
 import com.rxhttp.compiler.common.getTypeVariableString
 import com.rxhttp.compiler.common.isArrayType
 import com.rxhttp.compiler.common.toParamNames
-import com.rxhttp.compiler.isDependenceRxJava
 import com.rxhttp.compiler.rxHttpPackage
 import com.rxhttp.compiler.rxhttpKClass
 import com.squareup.kotlinpoet.BOOLEAN
@@ -60,13 +59,11 @@ class RxHttpExtensions {
     private val baseRxHttpName = rxhttpKClass.peerClass("BaseRxHttp")
     private val callFactoryName = ClassName("rxhttp.wrapper", "CallFactory")
     private val awaitName = ClassName("rxhttp.wrapper.coroutines", "CallAwait")
-    private val observableCall = rxhttpKClass.peerClass("ObservableCall")
 
     private val toFlowXxxFunList = ArrayList<FunSpec>()
     private val toAwaitXxxFunList = ArrayList<FunSpec>()
-    private val toObservableXxxFunList = ArrayList<FunSpec>()
 
-    //根据@Parser注解，生成toObservableXxx()、toAwaitXxx()、toFlowXxx()系列方法
+    //根据@Parser注解，生成toAwaitXxx()、toFlowXxx()系列方法
     @OptIn(KotlinPoetJavaPoetPreview::class)
     fun generateRxHttpExtendFun(typeElement: TypeElement, key: String) {
         //遍历获取泛型类型
@@ -116,7 +113,7 @@ class RxHttpExtensions {
                 }.build()
             }
             val typeParameterSpecs = originParameterSpecs.flapTypeParameterSpecTypes(typeVariableNames)
-            //根据构造方法参数，获取toObservableXxx方法需要的参数
+            //根据构造方法参数，获取扩展方法需要的参数
             val parameterList = typeParameterSpecs.subList(typeCount, typeParameterSpecs.size)
 
             val modifiers = ArrayList<KModifier>()
@@ -131,21 +128,6 @@ class RxHttpExtensions {
             val finalParams = listOf(typeOfs, paramNames)
                 .filter { it.isNotEmpty() }
                 .joinToString()
-
-            // 泛型响应式接口需要额外的类型重载。
-            if (typeVariableNames.isNotEmpty() && isDependenceRxJava()) {  //对声明了泛型的解析器，生成kotlin编写的toObservableXxx方法
-                val toObservableXxxFunName = "toObservable$key"
-                val toObservableXxxFunBody = "return $toObservableXxxFunName$types($finalParams)"
-                FunSpec.builder(toObservableXxxFunName)
-                    .addModifiers(modifiers)
-                    .receiver(baseRxHttpName)
-                    .addParameters(parameterList)
-                    .addStatement(toObservableXxxFunBody) //方法里面的表达式
-                    .addTypeVariables(typeVariableNames)
-                    .returns(observableCall.parameterizedBy(onParserFunReturnType))
-                    .build()
-                    .apply { toObservableXxxFunList.add(this) }
-            }
 
             val funBody: String
             val argType: TypeName =
@@ -195,7 +177,7 @@ class RxHttpExtensions {
     // 将生成的类输出到目标文件。
     fun generateClassFile(filer: Filer) {
         val fileSpec =
-            getRxHttpExtensionFileSpec(toObservableXxxFunList, toAwaitXxxFunList, toFlowXxxFunList)
+            getRxHttpExtensionFileSpec(toAwaitXxxFunList, toFlowXxxFunList)
         fileSpec.writeTo(filer)
     }
 }
