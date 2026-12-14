@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.android.application)
@@ -9,6 +11,12 @@ android {
     // Compose 1.13.1 的运行库和测试库最低要求 Android SDK 37.1。
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
 
     defaultConfig {
@@ -58,9 +66,8 @@ android {
 
 kotlin {
     jvmToolchain(17)
+    compilerOptions.jvmTarget = JvmTarget.JVM_17
 }
-
-
 
 dependencies {
     implementation(libs.androidx.activity.compose)
@@ -71,6 +78,8 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
+    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.livedata.ktx)
