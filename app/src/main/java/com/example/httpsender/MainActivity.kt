@@ -96,21 +96,22 @@ private fun SamplePager() {
     val tabScroll = rememberScrollState()
     // 记录缩放后的标签占位宽度，供指示器和滚动定位共用。
     val widths = remember(titles) { titles.map { 0 }.toMutableStateList() }
-    val indicatorCenter = remember(pager, widths) {
-        derivedStateOf {
-            val position = (pager.currentPage + pager.currentPageOffsetFraction)
-                .coerceIn(0f, widths.lastIndex.toFloat())
-            val start = position.toInt()
-            val next = minOf(start + 1, widths.lastIndex)
-            val center = (0 until start).sumOf { widths[it] } + widths[start] / 2f
-            center + (widths[start] + widths[next]) / 2f * (position - start)
-        }
+    // 先分别限制相邻标题的目标位置，再插值，避免末页接近选中时才突然滚动。
+    fun interpolateCenters(offset: Float, limit: Float): Float {
+        val position = (pager.currentPage + pager.currentPageOffsetFraction)
+            .coerceIn(0f, widths.lastIndex.toFloat())
+        val start = position.toInt()
+        val next = minOf(start + 1, widths.lastIndex)
+        val center = (0 until start).sumOf { widths[it] } + widths[start] / 2f
+        val nextCenter = center + (widths[start] + widths[next]) / 2f
+        val from = (center - offset).coerceIn(0f, limit)
+        val to = (nextCenter - offset).coerceIn(0f, limit)
+        return from + (to - from) * (position - start)
     }
-    // 让视口跟随指示器，首尾限制在可滚动范围内。停手时仍可单独拖动标签栏。
+    // 停手时仍可单独拖动标签栏。
     LaunchedEffect(pager, tabScroll, widths) {
         snapshotFlow {
-            (indicatorCenter.value - tabScroll.viewportSize / 2f).roundToInt()
-                .coerceIn(0, tabScroll.maxValue)
+            interpolateCenters(tabScroll.viewportSize / 2f, tabScroll.maxValue.toFloat()).roundToInt()
         }.collectLatest { target -> tabScroll.scrollTo(target) }
     }
     val scope = rememberCoroutineScope()
@@ -166,7 +167,7 @@ private fun SamplePager() {
             // 与标题共用滚动坐标，按布局方向从起点定位圆角指示条。
             Spacer(
                 Modifier.align(Alignment.BottomStart).padding(bottom = 3.dp)
-                    .offset { IntOffset((indicatorCenter.value - 12.dp.toPx()).roundToInt(), 0) }
+                    .offset { IntOffset((interpolateCenters(0f, Float.MAX_VALUE) - 12.dp.toPx()).roundToInt(), 0) }
                     .size(24.dp, 4.dp).background(colors.onPrimaryContainer, CircleShape)
                     .testTag("tab_indicator"),
             )
