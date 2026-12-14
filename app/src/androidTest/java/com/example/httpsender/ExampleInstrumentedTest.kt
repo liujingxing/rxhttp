@@ -6,7 +6,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import rxhttp.wrapper.param.RxHttp
-import java.util.concurrent.TimeUnit.SECONDS
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import rxhttp.toAwaitString
 
 /**
  * - Author: liujingxing
@@ -21,12 +23,10 @@ class ExampleInstrumentedTest {
     fun useAppContext() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertEquals(BuildConfig.APPLICATION_ID, context.packageName)
-        RxHttp.get("https://www.wanandroid.com/article/list/0/json")
-            .toObservableString()
-            .test()
-            .awaitDone(30, SECONDS)
-            .assertComplete()
-            .assertNoErrors()
-            .assertValueCount(1)
+        runBlocking {
+            withTimeout(30_000) {
+                RxHttp.get("https://www.wanandroid.com/article/list/0/json").toAwaitString().await()
+            }
+        }
     }
 }

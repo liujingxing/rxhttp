@@ -43,18 +43,18 @@ class SampleUiTest {
 
     // 首行紧接标签栏，滑动后指示器中心与新标题对齐，允许像素取整误差。
     @Test fun swipeAndAlign() {
-        val tab = compose.onNodeWithText("RxJava").assertIsSelected().fetchSemanticsNode().boundsInRoot
+        val tab = compose.onNodeWithText("Await").assertIsSelected().fetchSemanticsNode().boundsInRoot
         val first = compose.onNodeWithTag("pages").fetchSemanticsNode().boundsInRoot
         assertEquals(tab.bottom, first.top, 1f)
         compose.onNodeWithTag("pages").performTouchInput { swipeLeft() }
-        val selected = compose.onNodeWithText("Await").assertIsSelected().fetchSemanticsNode().boundsInRoot
+        val selected = compose.onNodeWithText("Flow").assertIsSelected().fetchSemanticsNode().boundsInRoot
         val indicator = compose.onNodeWithTag("tab_indicator").fetchSemanticsNode().boundsInRoot
         assertEquals(selected.center.x, indicator.center.x, 1f)
     }
 
     // 直接比较缩放后的文字边界，避免标签点击区域掩盖长标题两侧的空白。
     @Test fun equalTitleSpacing() {
-        val titles = listOf("RxJava", "Await", "Flow", "Multi Download")
+        val titles = listOf("Await", "Flow", "Multi Download")
         val gap = with(compose.density) { 24.dp.toPx() }
         titles.forEach { selected ->
             compose.onNodeWithText(selected).performClick().assertIsSelected()

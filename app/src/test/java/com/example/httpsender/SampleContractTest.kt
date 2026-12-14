@@ -105,9 +105,8 @@ class SampleContractTest {
     @Test
     fun errors() {
         val cause = IllegalStateException("bad")
-        var info: ErrorInfo? = null
-        OnError { info = it }.accept(cause)
-        assertSame(cause, info!!.throwable)
+        val info = ErrorInfo(cause)
+        assertSame(cause, info.throwable)
         assertEquals("bad", info.errorMsg)
         assertEquals(-1, cause.errorCode)
         assertTrue(SocketTimeoutException().errorMsg.contains("超时"))

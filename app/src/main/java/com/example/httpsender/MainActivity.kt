@@ -34,7 +34,6 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.httpsender.requests.*
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -81,12 +80,10 @@ internal fun RxHttpTheme(content: @Composable () -> Unit) {
 @Composable
 private fun SamplePager() {
     val context = LocalContext.current
-    val owner = LocalLifecycleOwner.current
     val preview = LocalInspectionMode.current
-    // 重组和切页保留每页的日志，宿主更换时重新绑定生命周期。
-    val pages = remember(context, owner) {
+    // 重组和切页保留每页的日志，宿主更换时重新绑定上下文。
+    val pages = remember(context) {
         listOf(
-            "RxJava" to RxJavaRequests(context, owner),
             "Await" to AwaitRequests(context),
             "Flow" to FlowRequests(context),
         )

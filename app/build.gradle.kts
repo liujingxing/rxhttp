@@ -60,10 +60,6 @@ kotlin {
     jvmToolchain(17)
 }
 
-ksp {
-    arg("rxhttp_rxjava", libs.versions.rxjava.get())
-//    arg("rxhttp_package", "rxhttp")
-}
 
 
 dependencies {
@@ -91,10 +87,6 @@ dependencies {
 //    ksp(libs.rxhttp.compiler)
 //    kapt(libs.rxhttp.compiler)
 
-    // 管理 RxJava 及生命周期，Activity 销毁时自动关闭未完成的请求
-    implementation(libs.github.rxlife.rxjava3)
-    implementation(libs.rxandroid)
-    implementation(libs.rxjava)
 
 //    implementation(libs.rxhttp.converter.serialization)
 //    implementation(libs.rxhttp.converter.fastjson)

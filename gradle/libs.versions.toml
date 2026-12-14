@@ -25,10 +25,7 @@ lifecycleRuntime = "2.11.1"
 moshi = "1.15.2"
 okhttp = "5.5.0"
 protobufJava = "4.37.0"
-rxandroid = "3.0.2"
 rxhttp = "3.5.2"
-rxjava = "3.1.12"
-rxlifeRxjava3 = "2.2.2"
 simpleXml = "2.7.1"
 ksp = "2.3.12"
 
@@ -76,10 +73,7 @@ mockwebserver = { module = "com.squareup.okhttp3:mockwebserver", version.ref = "
 moshi = { module = "com.squareup.moshi:moshi", version.ref = "moshi" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobufJava" }
-rxandroid = { module = "io.reactivex.rxjava3:rxandroid", version.ref = "rxandroid" }
 
-rxjava = { module = "io.reactivex.rxjava3:rxjava", version.ref = "rxjava" }
-github-rxlife-rxjava3 = { module = "com.github.liujingxing.rxlife:rxlife-rxjava3", version.ref = "rxlifeRxjava3" }
 simple-xml = { module = "org.simpleframework:simple-xml", version.ref = "simpleXml" }
 symbol-processing-api = { module = "com.google.devtools.ksp:symbol-processing-api", version.ref = "ksp" }
 

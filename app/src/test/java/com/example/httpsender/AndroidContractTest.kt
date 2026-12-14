@@ -17,7 +17,6 @@ import com.example.httpsender.entity.Url
 import com.example.httpsender.requests.AwaitRequests
 import com.example.httpsender.requests.FlowRequests
 import com.example.httpsender.requests.RequestAction
-import com.example.httpsender.requests.RxJavaRequests
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -285,30 +284,6 @@ class AndroidContractTest {
         }
     }
 
-    // RxJava 页的 GET 操作在宿主生命周期内发送，保留无值参数和空字符串的区别。
-    @Test
-    fun rxJavaRequestAction() {
-        MockWebServer().use { server ->
-            val original = Url.baseUrl
-            try {
-                Url.baseUrl = server.url("/").toString()
-                server.enqueue(MockResponse().setBody("""{"errorCode":0,"data":{"datas":[]}}"""))
-                ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                    scenario.onActivity { activity ->
-                        runBlocking { RxJavaRequests(activity, activity).execute(RequestAction.SendGet) }
-                    }
-                    val request = checkNotNull(server.takeRequest(5, java.util.concurrent.TimeUnit.SECONDS))
-                    val url = checkNotNull(request.requestUrl)
-                    assertEquals("/article/list/0/json", url.encodedPath)
-                    assertTrue("aa" in url.queryParameterNames)
-                    assertNull(url.queryParameter("aa"))
-                    assertEquals("", url.queryParameter("bb"))
-                }
-            } finally {
-                Url.baseUrl = original
-            }
-        }
-    }
 
     // 记录传给提供器的真实条件，测试不会访问系统媒体库。
     class MediaProvider : ContentProvider() {
