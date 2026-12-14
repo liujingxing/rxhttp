@@ -8,6 +8,7 @@ import com.rxhttp.compiler.rxHttpPackage
  * Date: 2022/9/22
  * Time: 14:59
  */
+// 构造响应式调用的类型引用。
 fun getObservableClass(): Map<String, String> {
     val map = mutableMapOf<String, String>()
     map["ObservableCall"] = """

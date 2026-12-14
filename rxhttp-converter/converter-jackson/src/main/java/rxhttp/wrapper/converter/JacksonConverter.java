@@ -26,24 +26,30 @@ public class JacksonConverter implements JsonConverter {
     private final ObjectMapper mapper;
     private final MediaType contentType;
 
+    // 保存Jackson对象映射器。
     private JacksonConverter(ObjectMapper mapper, MediaType contentType) {
         this.mapper = mapper;
         this.contentType = contentType;
     }
 
+    // 使用指定配置创建转换器。
     public static JacksonConverter create() {
         return create(new ObjectMapper());
     }
 
+    // 使用指定配置创建转换器。
     public static JacksonConverter create(ObjectMapper mapper) {
         return create(mapper, JsonConverter.MEDIA_TYPE);
     }
 
+    // 使用指定配置创建转换器。
     public static JacksonConverter create(ObjectMapper mapper, MediaType contentType) {
+        // 创建转换器前检查映射器。
         if (mapper == null) throw new NullPointerException("mapper == null");
         return new JacksonConverter(mapper, contentType);
     }
 
+    // 按目标类型解析响应正文。
     @NotNull
     @SuppressWarnings("unchecked")
     @Override
@@ -52,13 +58,16 @@ public class JacksonConverter implements JsonConverter {
             JavaType javaType = mapper.getTypeFactory().constructType(type);
             ObjectReader reader = mapper.readerFor(javaType);
             String result = body.string();
+            // 按请求约定先解码响应。
             if (needDecodeResult) {
                 result = RxHttpPlugins.onResultDecoder(result);
             }
+            // 字符串目标直接使用响应文本。
             if (type == String.class) {
                 return (T) result;
             }
             T t = reader.readValue(result);
+            // 空解析结果不能交给调用方。
             if (t == null) {
                 throw new IllegalStateException("JacksonConverter Could not deserialize body as " + type);
             }
@@ -68,6 +77,7 @@ public class JacksonConverter implements JsonConverter {
         }
     }
 
+    // 将业务值序列化为请求体。
     @SuppressWarnings("deprecation")
     @Override
     public <T> RequestBody convert(T value) throws IOException {

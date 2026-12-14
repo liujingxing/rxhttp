@@ -12,6 +12,7 @@ import rxhttp.wrapper.cache.CacheMode;
  */
 public class CacheReadFailedException extends IOException {
 
+    // 记录缓存读取失败原因。
     public CacheReadFailedException(String message) {
         super(message);
     }

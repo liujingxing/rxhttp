@@ -9,7 +9,9 @@ import com.rxhttp.compiler.KaptProcessor
  */
 class AnnotationRxJava3Processor : KaptProcessor() {
 
+    // 选择生成代码使用的RxJava版本。
     override fun getRxJavaVersion(map: Map<String, String>) = "3.1.1"
 
+    // 判断是否生成Android相关代码。
     override fun isAndroidPlatform() = false
 }

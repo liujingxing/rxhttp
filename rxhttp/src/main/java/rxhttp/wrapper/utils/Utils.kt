@@ -29,13 +29,16 @@ import kotlin.reflect.typeOf
  * Date: 2022/9/22
  * Time: 23:47
  */
+// 挂起等待请求或上游结果。
 internal suspend fun <T> Call.await(parser: Parser<T>): T {
     return suspendCancellableCoroutine { continuation ->
+        // 取消等待时同时终止底层请求，避免连接继续占用资源。
         continuation.invokeOnCancellation {
             cancel()
         }
         enqueue(object : Callback {
 
+            // 解析成功响应并恢复挂起的调用。
             override fun onResponse(call: Call, response: Response) {
                 try {
                     continuation.resume(parser.onParse(response))
@@ -44,6 +47,7 @@ internal suspend fun <T> Call.await(parser: Parser<T>): T {
                 }
             }
 
+            // 将网络错误传给等待中的协程。
             override fun onFailure(call: Call, e: IOException) {
                 continuation.resumeWithException(e)
             }
@@ -51,6 +55,7 @@ internal suspend fun <T> Call.await(parser: Parser<T>): T {
     }
 }
 
+// 关闭资源并忽略可恢复的关闭异常。
 fun Closeable.closeQuietly() {
     try {
         close()
@@ -60,6 +65,7 @@ fun Closeable.closeQuietly() {
     }
 }
 
+// 在给定时限内尝试丢弃剩余数据。
 fun Source.discard(
     timeout: Int,
     timeUnit: TimeUnit,
@@ -71,6 +77,7 @@ fun Source.discard(
     }
 
 
+// 临时调整截止时间以排空输入流。
 @Throws(IOException::class)
 internal fun Source.skipAll(
     duration: Int,
@@ -78,6 +85,7 @@ internal fun Source.skipAll(
 ): Boolean {
     val nowNs = System.nanoTime()
     val originalDurationNs =
+        // 保留调用方已设置的截止时间。
         if (timeout().hasDeadline()) {
             timeout().deadlineNanoTime() - nowNs
         } else {
@@ -93,6 +101,7 @@ internal fun Source.skipAll(
     } catch (_: InterruptedIOException) {
         false // We ran out of time before exhausting the source.
     } finally {
+        // 原先没有截止时间时清除临时限制。
         if (originalDurationNs == Long.MAX_VALUE) {
             timeout().clearDeadline()
         } else {
@@ -103,6 +112,7 @@ internal fun Source.skipAll(
 
 private const val LENGTH_BYTE = 8 * 1024
 
+// 将内容写入目标输出。
 @Throws(IOException::class)
 internal fun InputStream.writeTo(
     outStream: OutputStream,
@@ -111,6 +121,7 @@ internal fun InputStream.writeTo(
     try {
         val bytes = ByteArray(LENGTH_BYTE)
         var readLength: Int
+        // 只写入本轮读到的字节，最后一块可能不足一个缓冲区。
         while (read(bytes, 0, bytes.size).also { readLength = it } != -1) {
             outStream.write(bytes, 0, readLength)
             progress?.invoke(readLength)
@@ -120,8 +131,10 @@ internal fun InputStream.writeTo(
     }
 }
 
+// 关闭当前资源及其关联流。
 internal fun close(vararg closeables: Closeable?) {
     for (closeable in closeables) {
+        // 忽略未创建的资源。
         if (closeable == null) continue
         try {
             closeable.close()
@@ -130,17 +143,21 @@ internal fun close(vararg closeables: Closeable?) {
     }
 }
 
+// 判断响应是否仅包含部分内容。
 internal fun Response.isPartialContent() = OkHttpCompat.isPartialContent(this)
 
+// 为原始类型绑定泛型实参。
 fun KClass<*>.parameterizedBy(vararg typeArguments: Type): ParameterizedType=
     ParameterizedTypeImpl.getParameterized(java, *typeArguments)
 
+// 保留泛型信息并返回Java反射类型。
 @OptIn(ExperimentalStdlibApi::class)
 inline fun <reified T> javaTypeOf(): Type = typeOf<T>().javaType
 
 internal val Type.wrapType: Type
     get() {
         val type = this
+        // 非基本类型无需装箱。
         if (type !is Class<*> || !type.isPrimitive) return type
         return type.kotlin.javaObjectType
     }

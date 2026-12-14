@@ -33,35 +33,44 @@ public class GsonConverter implements JsonConverter {
     private final Gson gson;
     private final MediaType contentType;
 
+    // 保存Gson与媒体类型。
     private GsonConverter(Gson gson, MediaType contentType) {
         this.gson = gson;
         this.contentType = contentType;
     }
 
+    // 使用指定配置创建转换器。
     public static GsonConverter create() {
         return create(GsonUtil.buildGson());
     }
 
+    // 使用指定配置创建转换器。
     public static GsonConverter create(Gson gson) {
         return create(gson, JsonConverter.MEDIA_TYPE);
     }
 
+    // 使用指定配置创建转换器。
     public static GsonConverter create(Gson gson, MediaType contentType) {
+        // 转换器需要有效的Gson实例。
         if (gson == null) throw new NullPointerException("gson == null");
         return new GsonConverter(gson, contentType);
     }
 
+    // 按目标类型解析响应正文。
     @NotNull
     @SuppressWarnings("unchecked")
     @Override
     public <T> T convert(@NotNull ResponseBody body, @NotNull Type type, boolean needDecodeResult) throws IOException {
         try {
             T t;
+            // 解码或读取字符串时先获取完整文本。
             if (needDecodeResult || type == String.class) {
                 String result = body.string();
+                // 按请求约定先解码响应。
                 if (needDecodeResult) {
                     result = RxHttpPlugins.onResultDecoder(result);
                 }
+                // 字符串目标直接使用响应文本。
                 if (type == String.class) {
                     return (T) result;
                 }
@@ -69,6 +78,7 @@ public class GsonConverter implements JsonConverter {
             } else {
                 t = gson.fromJson(body.charStream(), type);
             }
+            // 空解析结果不能交给调用方。
             if (t == null) {
                 throw new IllegalStateException("GsonConverter Could not deserialize body as " + type);
             }
@@ -78,6 +88,7 @@ public class GsonConverter implements JsonConverter {
         }
     }
 
+    // 将业务值序列化为请求体。
     @SuppressWarnings("unchecked")
     @Override
     public <T> RequestBody convert(T value) throws IOException {

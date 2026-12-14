@@ -24,6 +24,7 @@ class HeadersVary {
     static boolean varyMatches(
         Response cachedResponse, Headers cachedRequest, Request newRequest) {
         for (String field : varyFields(cachedResponse)) {
+            // 参与协商的请求头不同则缓存失效。
             if (!equal(cachedRequest.values(field), newRequest.headers(field))) return false;
         }
         return true;
@@ -48,11 +49,13 @@ class HeadersVary {
      */
     private static Headers varyHeaders(Headers requestHeaders, Headers responseHeaders) {
         Set<String> varyFields = varyFields(responseHeaders);
+        // 没有协商字段时无需复制请求头。
         if (varyFields.isEmpty()) return new Headers.Builder().build();
 
         Headers.Builder result = new Headers.Builder();
         for (int i = 0, size = requestHeaders.size(); i < size; i++) {
             String fieldName = requestHeaders.name(i);
+            // 仅保留服务器用于协商的字段。
             if (varyFields.contains(fieldName)) {
                 result.add(fieldName, requestHeaders.value(i));
             }
@@ -60,6 +63,7 @@ class HeadersVary {
         return result.build();
     }
 
+    // 收集影响响应选择的请求头名称。
     private static Set<String> varyFields(Response response) {
         return varyFields(response.headers());
     }
@@ -70,9 +74,11 @@ class HeadersVary {
     private static Set<String> varyFields(Headers responseHeaders) {
         Set<String> result = Collections.emptySet();
         for (int i = 0, size = responseHeaders.size(); i < size; i++) {
+            // 忽略与Vary无关的响应头。
             if (!"Vary".equalsIgnoreCase(responseHeaders.name(i))) continue;
 
             String value = responseHeaders.value(i);
+            // 首次遇到字段时创建忽略大小写的集合。
             if (result.isEmpty()) {
                 result = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
             }

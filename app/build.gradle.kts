@@ -42,6 +42,9 @@ android {
         dataBinding = true
     }
 
+    // Robolectric 需要示例布局和清单来验证页面绑定及应用初始化。
+    testOptions.unitTests.isIncludeAndroidResources = true
+
     lint {
         abortOnError = false
         checkReleaseBuilds = false
@@ -107,6 +110,8 @@ dependencies {
     implementation(projects.rxhttpConverter.converterJackson)
 
     testImplementation(libs.junit)
+    testImplementation(libs.androidx.junit)
+    testImplementation(libs.robolectric)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     implementation(libs.utilcodex)

@@ -33,21 +33,25 @@ public class JSONStringer {
 
     private SerializeCallback mSerializeCallback;
 
+    // 初始化JSON写入状态和缩进策略。
     public JSONStringer() {
         indent = null;
     }
 
+    // 初始化JSON写入状态和缩进策略。
     JSONStringer(int indentSpaces) {
         char[] indentChars = new char[indentSpaces];
         Arrays.fill(indentChars, ' ');
         indent = new String(indentChars);
     }
 
+    // 注册自定义对象序列化回调。
     public JSONStringer setSerializeCallback(SerializeCallback serializeCallback) {
         mSerializeCallback = serializeCallback;
         return this;
     }
 
+    // 按值类型写入对应的JSON表示。
     public JSONStringer write(Collection<?> list) throws JSONException {
         array();
         for (Object value : list) {
@@ -57,6 +61,7 @@ public class JSONStringer {
         return this;
     }
 
+    // 按值类型写入对应的JSON表示。
     public JSONStringer write(Map<?, ?> map) throws JSONException {
         object();
         for (Map.Entry<?, ?> entry : map.entrySet()) {
@@ -66,6 +71,7 @@ public class JSONStringer {
         return this;
     }
 
+    // 按值类型写入对应的JSON表示。
     public JSONStringer write(JSONArray jsonArray) throws JSONException {
         array();
         int length = jsonArray.length();
@@ -76,6 +82,7 @@ public class JSONStringer {
         return this;
     }
 
+    // 按值类型写入对应的JSON表示。
     public JSONStringer write(JSONObject jsonObject) throws JSONException {
         object();
         Iterator<?> iterator = jsonObject.keys();
@@ -131,6 +138,7 @@ public class JSONStringer {
      */
 
     JSONStringer open(Scope empty, String openBracket) throws JSONException {
+        // 同一文档只允许一个根值。
         if (stack.isEmpty() && out.length() > 0) {
             throw new JSONException("Nesting problem: multiple top-level roots");
         }
@@ -147,11 +155,13 @@ public class JSONStringer {
 
     JSONStringer close(Scope empty, Scope nonempty, String closeBracket) throws JSONException {
         Scope context = peek();
+        // 检查结束符与当前容器是否匹配。
         if (context != nonempty && context != empty) {
             throw new JSONException("Nesting problem");
         }
 
         stack.remove(stack.size() - 1);
+        // 非空容器闭合前恢复外层缩进。
         if (context == nonempty) {
             newline();
         }
@@ -164,6 +174,7 @@ public class JSONStringer {
      */
 
     private Scope peek() throws JSONException {
+        // 栈为空时无法读取当前作用域。
         if (stack.isEmpty()) {
             throw new JSONException("Nesting problem");
         }
@@ -187,19 +198,24 @@ public class JSONStringer {
      * @return this stringer.
      */
     public JSONStringer value(Object value) throws JSONException {
+        // 栈为空时无法读取当前作用域。
         if (stack.isEmpty()) {
             throw new JSONException("Nesting problem");
         }
 
+        // 按索引递归写入数组。
         if (value instanceof JSONArray) {
             write((JSONArray) value);
             return this;
+        // 按键递归写入对象。
         } else if (value instanceof JSONObject) {
             write((JSONObject) value);
             return this;
+        // 集合使用JSON数组表示。
         } else if (value instanceof Collection) {
             write((Collection<?>) value);
             return this;
+        // 映射逐项写入JSON对象。
         } else if (value instanceof Map) {
             write((Map<?, ?>) value);
             return this;
@@ -207,15 +223,19 @@ public class JSONStringer {
 
         beforeValue();
 
+        // 空值和布尔值无需引号。
         if (value == null
             || value instanceof Boolean
             || value == JSONObject.NULL) {
             out.append(value);
 
+        // 数字按JSON数值规则输出。
         } else if (value instanceof Number) {
             out.append(JSONObject.numberToString((Number) value));
 
+        // 自定义对象交由注册的序列化器。
         } else if (mSerializeCallback != null) {
+            // 字符串需要加引号并转义。
             if (value instanceof String) {
                 string(value.toString());
             } else {
@@ -235,6 +255,7 @@ public class JSONStringer {
      * @return this stringer.
      */
     public JSONStringer value(boolean value) throws JSONException {
+        // 栈为空时无法读取当前作用域。
         if (stack.isEmpty()) {
             throw new JSONException("Nesting problem");
         }
@@ -251,6 +272,7 @@ public class JSONStringer {
      * @return this stringer.
      */
     public JSONStringer value(double value) throws JSONException {
+        // 栈为空时无法读取当前作用域。
         if (stack.isEmpty()) {
             throw new JSONException("Nesting problem");
         }
@@ -265,6 +287,7 @@ public class JSONStringer {
      * @return this stringer.
      */
     public JSONStringer value(long value) throws JSONException {
+        // 栈为空时无法读取当前作用域。
         if (stack.isEmpty()) {
             throw new JSONException("Nesting problem");
         }
@@ -273,6 +296,7 @@ public class JSONStringer {
         return this;
     }
 
+    // 写入带引号和转义的字符串。
     private void string(String value) {
         out.append("\"");
         for (int i = 0, length = value.length(); i < length; i++) {
@@ -284,6 +308,7 @@ public class JSONStringer {
              * quotation mark, reverse solidus, and the control characters
              * (U+0000 through U+001F)."
              */
+            // 对引号、反斜杠和控制字符分别转义。
             switch (c) {
                 case '"':
                 case '\\':
@@ -312,6 +337,7 @@ public class JSONStringer {
                     break;
 
                 default:
+                    // 控制字符使用Unicode转义。
                     if (c <= 0x1F) {
                         out.append(String.format("\\u%04x", (int) c));
                     } else {
@@ -324,7 +350,9 @@ public class JSONStringer {
         out.append("\"");
     }
 
+    // 按容器嵌套深度换行并缩进。
     private void newline() {
+        // 紧凑模式省略额外空白。
         if (indent == null) {
             return;
         }
@@ -342,6 +370,7 @@ public class JSONStringer {
      * @return this stringer.
      */
     public JSONStringer key(String name) throws JSONException {
+        // 字段名不能为null。
         if (name == null) {
             throw new JSONException("Names must be non-null");
         }
@@ -357,8 +386,10 @@ public class JSONStringer {
 
     private void beforeKey() throws JSONException {
         Scope context = peek();
+        // 后续对象成员前补充分隔符。
         if (context == Scope.NONEMPTY_OBJECT) { // first in object
             out.append(',');
+        // 仅对象作用域可写入字段名。
         } else if (context != Scope.EMPTY_OBJECT) { // not in an object!
             throw new JSONException("Nesting problem");
         }
@@ -373,20 +404,26 @@ public class JSONStringer {
      */
 
     private void beforeValue() throws JSONException {
+        // 根值不需要父容器分隔符。
         if (stack.isEmpty()) {
             return;
         }
 
         Scope context = peek();
+        // 首项写入后切换为非空数组。
         if (context == Scope.EMPTY_ARRAY) { // first in array
             replaceTop(Scope.NONEMPTY_ARRAY);
             newline();
+        // 后续数组元素之间写入逗号。
         } else if (context == Scope.NONEMPTY_ARRAY) { // another in array
             out.append(',');
             newline();
+        // 键后必须紧跟分隔符和值。
         } else if (context == Scope.DANGLING_KEY) { // value for key
+            // 紧凑模式省略额外空白。
             out.append(indent == null ? ":" : ": ");
             replaceTop(Scope.NONEMPTY_OBJECT);
+        // 拒绝在不允许写值的位置输出。
         } else if (context != Scope.NULL) {
             throw new JSONException("Nesting problem");
         }
@@ -404,6 +441,7 @@ public class JSONStringer {
      */
     @Override
     public String toString() {
+        // 尚未写入根值时没有有效文档。
         return out.length() == 0 ? null : out.toString();
     }
 
@@ -452,6 +490,7 @@ public class JSONStringer {
     }
 
    public interface SerializeCallback {
+       // 将当前值写为JSON片段。
        String serialize(Object object);
    }
 }

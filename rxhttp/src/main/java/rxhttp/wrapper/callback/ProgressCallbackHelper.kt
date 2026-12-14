@@ -19,6 +19,7 @@ class ProgressCallbackHelper(
 
     private lateinit var speeder: Speeder
 
+    // 开始统计传输进度。
     fun onStart(offSize: Long) {
         currentLength = offSize
         lastTime = SystemClock.elapsedRealtime()
@@ -30,13 +31,16 @@ class ProgressCallbackHelper(
      * @param contentLength 上传/下载的总长度, 有可能为-1，代表总长度未知，下载时，有可能拿不到总长度
      */
     fun onProgress(onceByteLength: Long, contentLength: Long) {
+        // 流结束标记不计入已传输字节。
         if (onceByteLength != -1L) {
             currentLength += onceByteLength
         }
         val completed = currentLength == contentLength || onceByteLength == -1L  //上传/下载是否完成
         val currentTime = SystemClock.elapsedRealtime()
+        // 达到通知间隔或完成时发送进度。
         if (currentTime - lastTime >= minPeriod || completed) {
             val averageSpeed = speeder.updateSpeed(currentLength, currentTime, completed)
+            // 完成时确保发送最终状态。
             val totalSize = if (completed) currentLength else contentLength
             callback.onProgress(currentLength, totalSize, averageSpeed)
             lastTime = currentTime

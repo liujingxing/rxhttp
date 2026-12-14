@@ -43,80 +43,100 @@ public class OkHttpCompat {
 
     private static String OKHTTP_USER_AGENT;
 
+    // 判断响应是否需要解码。
     public static boolean needDecodeResult(Response response) {
         return !"false".equals(response.request().header(Param.DATA_DECRYPT));
     }
 
+    // 关闭资源并忽略可恢复的关闭异常。
     public static void closeQuietly(Closeable... closeables) {
+        // 空资源列表无需释放。
         if (closeables == null) return;
         for (Closeable closeable : closeables) {
+            // 忽略未创建的资源。
             if (closeable == null) continue;
             Utils.closeQuietly(closeable);
         }
     }
 
+    // 复制全部正文，供原始响应流关闭后读取。
     public static ResponseBody buffer(final ResponseBody body) throws IOException {
         Buffer buffer = new Buffer();
         body.source().readAll(buffer);
         return ResponseBody.create(body.contentType(), body.contentLength(), buffer);
     }
 
+    // 将内容包装为OkHttp请求体。
     public static RequestBody create(@Nullable MediaType contentType, String content) {
         return RequestBody.create(contentType, content);
     }
 
+    // 将内容包装为OkHttp请求体。
     public static RequestBody create(final @Nullable MediaType contentType, final ByteString content) {
         return RequestBody.create(contentType, content);
     }
 
+    // 将内容包装为OkHttp请求体。
     public static RequestBody create(final @Nullable MediaType contentType, final byte[] content,
                                      final int offset, final int byteCount) {
         return RequestBody.create(contentType, content, offset, byteCount);
     }
 
+    // 把请求体包装成 multipart 分段。
     public static MultipartBody.Part part(RequestBody body) {
         return MultipartBody.Part.create(body);
     }
 
+    // 把请求体包装成 multipart 分段。
     public static MultipartBody.Part part(@Nullable Headers headers, RequestBody body) {
         return MultipartBody.Part.create(headers, body);
     }
 
+    // 把请求体包装成 multipart 分段。
     public static MultipartBody.Part part(String name, @Nullable String filename, RequestBody body) {
         return MultipartBody.Part.createFormData(name, filename, body);
     }
 
+    // 取得响应对应的请求。
     public static Request request(Response response) {
         return response.request();
     }
 
+    // 读取地址中的路径段。
     public static List<String> pathSegments(Response response) {
         return response.request().url().pathSegments();
     }
 
+    // 取得请求地址。
     public static HttpUrl url(Request request) {
         return request.url();
     }
 
+    // 读取客户端的Cookie管理器。
     public static CookieJar cookieJar(OkHttpClient okHttpClient) {
         return okHttpClient.cookieJar();
     }
 
+    // 查询指定请求头或响应头。
     public static String header(Response response, String name) {
         return response.header(name);
     }
 
+    // 判断响应是否仅包含部分内容。
     public static boolean isPartialContent(Response response) {
         return response.code() == 206;
     }
 
+    // 获取接收响应的时间戳。
     public static long receivedResponseAtMillis(Response response) {
         return response.receivedResponseAtMillis();
     }
 
+    // 校验HTTP状态并返回成功正文。
     @NotNull
     public static ResponseBody throwIfFail(Response response) throws IOException {
         ResponseBody rawBody = response.body();
+        // 非成功响应转为HTTP异常。
         if (!response.isSuccessful()) {
             try {
                 ResponseBody bufferBody = buffer(rawBody);
@@ -133,12 +153,15 @@ public class OkHttpCompat {
     public static long getContentLength(Response response) {
         long contentLength = -1;
         ResponseBody body = response.body();
+        // 存在正文时才读取内容。
         if (body != null) {
+            // 正文长度已知时无需解析响应头。
             if ((contentLength = body.contentLength()) != -1) {
                 return contentLength;
             }
         }
         String headerValue = response.header("Content-Range");
+        // 有对应响应头时尝试解析备用长度。
         if (headerValue != null) {
             //响应头Content-Range格式 : bytes 100001-20000000/20000001
             try {
@@ -157,6 +180,7 @@ public class OkHttpCompat {
 
     //解析http状态行
     public static StatusLine parse(String statusLine) throws IOException {
+        // 适配OkHttp4的接口变更。
         if (okHttpVersionCompare("4.0.0") >= 0) {
             return StatusLine.Companion.parse(statusLine);
         } else {
@@ -170,7 +194,9 @@ public class OkHttpCompat {
         }
     }
 
+    // 按OkHttp版本创建磁盘缓存。
     public static DiskLruCache newDiskLruCache(File directory, int appVersion, int valueCount, long maxSize) {
+        // 适配OkHttp5的接口变更。
         if (okHttpVersionCompare("5.0.0") >= 0) {
             return new DiskLruCache(FileSystem.SYSTEM, Path.get(directory), appVersion, valueCount, maxSize, TaskRunner.INSTANCE);
         } else {
@@ -182,12 +208,14 @@ public class OkHttpCompat {
             } catch (Throwable e) {
                 throw new RuntimeException(e);
             }
+            // 适配OkHttp4.3起的接口。
             if (okHttpVersionCompare("4.3.0") >= 0) {
                 try {
                     Constructor<DiskLruCache> constructor = DiskLruCache.class.getConstructor(fileSystemClass, File.class, int.class, int.class, long.class, TaskRunner.class);
                     return constructor.newInstance(fileSystem, directory, appVersion, valueCount, maxSize, TaskRunner.INSTANCE);
                 } catch (Throwable ignore) {
                 }
+            // 适配OkHttp4的接口变更。
             } else if (okHttpVersionCompare("4.0.0") >= 0) {
                 Companion companion = DiskLruCache.Companion;
                 Class<? extends Companion> clazz = companion.getClass();
@@ -217,6 +245,7 @@ public class OkHttpCompat {
 
     //获取OkHttp版本号
     public static String getOkHttpUserAgent() {
+        // 复用已解析的客户端版本。
         if (OKHTTP_USER_AGENT != null) return OKHTTP_USER_AGENT;
         try {
             //5.0.0及以上版本获取userAgent方式
@@ -247,6 +276,7 @@ public class OkHttpCompat {
         return OKHTTP_USER_AGENT = "okhttp/x.x.x";
     }
 
+    // 先比较版本段的长度，再比较等长段的文本。
     private static int versionCompare(String version1, String version2) {
         String[] versionArr1 = version1.split("\\.");
         String[] versionArr2 = version2.split("\\.");
@@ -256,13 +286,16 @@ public class OkHttpCompat {
             String v1 = versionArr1[i];
             String v2 = versionArr2[i];
             diff = v1.length() - v2.length();
+            // 段长度相同时按文本比较数值。
             if (diff == 0) {
                 diff = v1.compareTo(v2);
             }
+            // 首个不同的版本段决定顺序。
             if (diff != 0) {
                 break;
             }
         }
+        // 首个不同的版本段决定比较结果。
         diff = (diff != 0) ? diff : (versionArr1.length - versionArr2.length);
         return diff;
     }

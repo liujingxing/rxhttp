@@ -15,7 +15,9 @@ import com.rxhttp.compiler.rxHttpPackage
  */
 class ClassHelper {
 
+    // 生成静态调用入口。
     fun generatorStaticClass(codeGenerator: CodeGenerator) {
+        // 启用 RxJava 后才引入响应式 API。
         if (isDependenceRxJava()) {
             getObservableClass().forEach { (t, u) ->
                 generatorClass(codeGenerator, t, u)
@@ -23,6 +25,7 @@ class ClassHelper {
         }
     }
 
+    // 建立目标类的代码模型。
     private fun generatorClass(codeGenerator: CodeGenerator, className: String, content: String) {
         codeGenerator.createNewFile(
             Dependencies(false, *emptyList<KSFile>().toTypedArray()),

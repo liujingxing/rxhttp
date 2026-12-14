@@ -14,12 +14,14 @@ fun List<ParameterSpec>.toParamNames(
     prefix: CharSequence = "",
     postfix: CharSequence = ""
 ): String = joinToString(", ", prefix, postfix) {
+    // 可变参数转发时使用展开运算符。
     if (it.isVararg()) "*${it.name}" else it.name
 }
 
 //获取泛型字符串 比如:<T> 、<K, V>等等
 fun List<TypeVariableName>.getTypeVariableString(): String {
     val types = joinToString { it.name }
+    // 无类型变量时省略尖括号。
     return if (types.isEmpty()) "" else "<$types>"
 }
 
@@ -28,6 +30,7 @@ fun List<TypeVariableName>.getTypeOfString(): String =
     joinToString { "javaTypeOf<${it.name}>()" }
 
 
+// 拼接元素并将索引传给转换函数。
 fun <T> Iterable<T>.joinToStringIndexed(
     separator: CharSequence = ", ",
     prefix: CharSequence = "",
@@ -42,6 +45,7 @@ fun <T> Iterable<T>.joinToStringIndexed(
     }
 }
 
+// 先比较版本段的长度，再比较等长段的文本。
 fun String.versionCompare(version: String): Int {
     val versionArr1 = split(".")
     val versionArr2 = version.split(".")
@@ -51,12 +55,15 @@ fun String.versionCompare(version: String): Int {
         val v1 = versionArr1[i]
         val v2 = versionArr2[i]
         diff = v1.length - v2.length
+        // 段长度相同时按文本比较数值。
         if (diff == 0) {
             diff = v1.compareTo(v2)
         }
+        // 首个不同的版本段决定顺序。
         if (diff != 0) {
             break
         }
     }
+    // 首个不同的版本段决定顺序。
     return if (diff != 0) diff else versionArr1.size - versionArr2.size
 }

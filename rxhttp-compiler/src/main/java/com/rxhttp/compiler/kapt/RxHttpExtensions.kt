@@ -78,6 +78,7 @@ class RxHttpExtensions {
         val customParser = JClassName.get(typeElement).toKClassName()
         //遍历构造方法
         for (constructor in typeElement.getConstructors()) {
+            // 跳过无法接收泛型信息的构造函数。
             if (!constructor.isValid(typeCount)) continue
             val parameters = constructor.parameters
             val varArgsFun = constructor.isVarArgs  //该构造方法是否携带可变参数，即是否为可变参数方法
@@ -89,7 +90,9 @@ class RxHttpExtensions {
                 val isVarArg = varArgsFun
                         && index == parameters.lastIndex
                         && variableType.kind == TypeKind.ARRAY
+                // 转发可变参数时保留展开语义。
                 if (isVarArg) {  //最后一个参数是可变参数
+                    // 从数组类型推断可变参数的元素类型。
                     typeName = when (typeName) {
                         BOOLEAN_ARRAY -> BOOLEAN
                         BYTE_ARRAY, U_BYTE_ARRAY -> BYTE
@@ -103,8 +106,10 @@ class RxHttpExtensions {
                         else -> typeName
                     }
                 }
+                // 读取显式注解配置。
                 if (annotation != null) typeName = typeName.copy(true)
                 ParameterSpec.builder(variableName, typeName).apply {
+                    // 转发可变参数时保留展开语义。
                     if (isVarArg) {
                         addModifiers(KModifier.VARARG)
                     }
@@ -115,6 +120,7 @@ class RxHttpExtensions {
             val parameterList = typeParameterSpecs.subList(typeCount, typeParameterSpecs.size)
 
             val modifiers = ArrayList<KModifier>()
+            // 按声明传递泛型变量。
             if (typeVariableNames.isNotEmpty()) {
                 modifiers.add(KModifier.INLINE)
             }
@@ -126,6 +132,7 @@ class RxHttpExtensions {
                 .filter { it.isNotEmpty() }
                 .joinToString()
 
+            // 泛型响应式接口需要额外的类型重载。
             if (typeVariableNames.isNotEmpty() && isDependenceRxJava()) {  //对声明了泛型的解析器，生成kotlin编写的toObservableXxx方法
                 val toObservableXxxFunName = "toObservable$key"
                 val toObservableXxxFunBody = "return $toObservableXxxFunName$types($finalParams)"
@@ -142,6 +149,7 @@ class RxHttpExtensions {
 
             val funBody: String
             val argType: TypeName =
+                // 单类型变量可直接作为解析结果。
                 if (typeCount == 1 && onParserFunReturnType is TypeVariableName) {
                     val baseRxHttp = ClassName(rxHttpPackage, "BaseRxHttp")
                     val wrapFun = "%T.wrap${customParser.simpleName}"
@@ -149,6 +157,7 @@ class RxHttpExtensions {
                     baseRxHttp
                 } else {
                     var params = finalParams
+                    // 将多个类型描述符合并为构造函数需要的数组。
                     if (typeOfs.isNotEmpty() &&
                         originParameterSpecs.first().isArrayType() &&
                         onParserFunReturnType !is TypeVariableName
@@ -183,6 +192,7 @@ class RxHttpExtensions {
         }
     }
 
+    // 将生成的类输出到目标文件。
     fun generateClassFile(filer: Filer) {
         val fileSpec =
             getRxHttpExtensionFileSpec(toObservableXxxFunList, toAwaitXxxFunList, toFlowXxxFunList)

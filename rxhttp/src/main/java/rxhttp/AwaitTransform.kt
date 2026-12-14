@@ -22,9 +22,11 @@ import kotlin.coroutines.EmptyCoroutineContext
  * Time: 17:56
  */
 private class SafeAwait<T>(private val block: suspend () -> T) : Await<T> {
+    // 挂起等待请求或上游结果。
     override suspend fun await(): T = block()
 }
 
+// 将挂起操作包装为延迟执行的任务。
 fun <T> newAwait(block: suspend () -> T): Await<T> = SafeAwait(block)
 
 /**
@@ -40,16 +42,19 @@ fun <T> Await<T>.retry(
 
     var retryTime = times
 
+    // 挂起等待请求或上游结果。
     override suspend fun await(): T {
         return try {
             this@retry.await()
         } catch (e: Throwable) {
             e.throwCancellationCause(currentCoroutineContext())
             val remaining = retryTime  //Remaining retries
+            // 无限次数无需递减计数。
             if (remaining != Long.MAX_VALUE) {
                 retryTime = remaining - 1
             }
             val pass = test(e)
+            // 仅在仍有配额且条件通过时继续。
             if (remaining > 0 && pass) {
                 kotlinx.coroutines.delay(period)
                 await()
@@ -58,6 +63,7 @@ fun <T> Await<T>.retry(
     }
 }
 
+// 在等待上游结果前执行回调。
 fun <T> Await<T>.onStart(
     action: suspend () -> Unit
 ): Await<T> = newAwait {
@@ -76,14 +82,19 @@ fun <T> Await<T>.repeat(
     stop: suspend (T) -> Boolean = { false }
 ): Await<T> = object : Await<T> {
 
+    // 无限次数无需消耗配额。
     var remaining = if (times == Long.MAX_VALUE) Long.MAX_VALUE else times - 1
 
+    // 挂起等待请求或上游结果。
     override suspend fun await(): T {
+        // 预留最后一次执行，前面各轮满足停止条件时直接返回。
         while (remaining > 0) {
+            // 无限次数无需递减计数。
             if (remaining != Long.MAX_VALUE) {
                 remaining--
             }
             val t = this@repeat.await()
+            // 满足停止条件后不再继续。
             if (stop(t)) {
                 return t
             }
@@ -167,6 +178,7 @@ inline fun <T, R> Await<T>.map(
     map(await())
 }
 
+// 对上游返回的数据执行附加操作。
 inline fun <T> Await<T>.onEach(
     crossinline each: suspend (T) -> Unit
 ): Await<T> = newAwait {
@@ -226,13 +238,17 @@ fun <T> Await<T>.safeAsync(
     await()
 }
 
+// 将等待结果封装为Result。
 suspend inline fun <T> Await<T>.awaitResult(): Result<T> = resultCatching { await() }
 
+// 将等待结果封装为Result。
 suspend inline fun <T> Await<T>.awaitResult(onSuccess: (T) -> Unit): Result<T> =
     awaitResult().onSuccess(onSuccess)
 
+// 将等待结果封装为Result。
 suspend inline fun <T> Deferred<T>.awaitResult(): Result<T> = resultCatching { await() }
 
+// 将等待结果封装为Result。
 suspend inline fun <T> Deferred<T>.awaitResult(onSuccess: (T) -> Unit): Result<T> =
     awaitResult().onSuccess(onSuccess)
 
@@ -274,6 +290,7 @@ suspend inline fun <T> Await<T>.safeAwait(onCatch: (Throwable) -> T): T =
         onCatch(e)
     }
 
+// 将执行结果或异常封装为Result。
 suspend inline fun <T, R> T.resultCatching(block: T.() -> R): Result<R> {
     return try {
         Result.success(block())
@@ -283,13 +300,17 @@ suspend inline fun <T, R> T.resultCatching(block: T.() -> R): Result<R> {
     }
 }
 
+// 继续传播由协程取消引发的异常。
 fun Throwable.throwCancellationCause(coroutineContext: CoroutineContext) {
+    // 只有与当前任务取消原因相等的异常才会在此处重抛。
     if (isCancellationCause(coroutineContext)) throw this
 }
 
+// 判断异常是否来自当前任务取消。
 @OptIn(InternalCoroutinesApi::class)
 internal fun Throwable.isCancellationCause(coroutineContext: CoroutineContext): Boolean {
     val job = coroutineContext[Job]
+    // 没有已取消的任务时按普通异常处理。
     if (job == null || !job.isCancelled) return false
     return this == job.getCancellationException()
 }

@@ -9,5 +9,6 @@ import okhttp3.MultipartBody.Part;
  */
 public interface IPart<P extends Param<P>> {
 
+    // 添加分段表单内容。
     P addPart(Part part);
 }

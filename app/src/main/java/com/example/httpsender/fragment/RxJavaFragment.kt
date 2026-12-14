@@ -41,11 +41,13 @@ import java.io.File
  * Time: 18:16
  */
 class RxJavaFragment : BaseFragment<RxjavaFragmentBinding>(), View.OnClickListener {
+    // 指定 RxJava 示例的绑定布局。
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.rxjava_fragment)
     }
 
+    // 在视图就绪后配置页面交互。
     override fun RxjavaFragmentBinding.onViewCreated(savedInstanceState: Bundle?) {
         click = this@RxJavaFragment
     }
@@ -329,13 +331,16 @@ class RxJavaFragment : BaseFragment<RxjavaFragmentBinding>(), View.OnClickListen
             })
     }
 
+    // 清空页面请求日志。
     private fun RxjavaFragmentBinding.clearLog(view: View?) {
         tvResult.text = ""
         tvResult.setBackgroundColor(Color.TRANSPARENT)
     }
 
+    // 将点击事件分发给对应请求示例。
     override fun onClick(v: View) {
         mBinding.apply {
+            // 按控件标识分发不同请求。
             when (v.id) {
                 R.id.sendGet -> sendGet(v)
                 R.id.sendPostForm -> sendPostForm(v)

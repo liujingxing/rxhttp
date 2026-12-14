@@ -35,6 +35,7 @@ public class RxHttpManager {
     public static OkHttpClient simpleClient = new OkHttpClient.Builder().build();
 
 
+    // 配置示例客户端、缓存和全局参数。
     public static void init(Application context) {
         File file = new File(context.getExternalCacheDir(), "RxHttpCookie");
         SSLParams sslParams = HttpsUtils.getSslSocketFactory();
@@ -63,8 +64,10 @@ public class RxHttpManager {
                 //1、可根据不同请求添加不同参数，每次发送请求前都会被回调
                 //2、如果希望部分请求不回调这里，发请求前调用RxHttp#setAssemblyEnabled(false)即可
                 Method method = p.getMethod();
+                // GET参数放入查询串。
                 if (method.isGet()) {
                     p.add("method", "get");
+                // POST参数写入请求体。
                 } else if (method.isPost()) { //Post请求
                     p.add("method", "post");
                 }

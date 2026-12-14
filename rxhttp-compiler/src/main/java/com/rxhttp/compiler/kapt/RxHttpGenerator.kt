@@ -160,6 +160,7 @@ class RxHttpGenerator {
 
         methodMap.forEach { (key, value) ->
             val methodBuilder = MethodSpec.methodBuilder(key)
+            // 只在GET入口附加地址格式化说明。
             if (key == "get") {
                 methodBuilder.addJavadoc(codeBlock)
             }

@@ -23,8 +23,10 @@ class DefaultDomainVisitor(
     val originatingKSFile: KSFile?
         get() = property?.containingFile
 
+    // 收集带注解的属性并检查声明。
     override fun visitPropertyDeclaration(property: KSPropertyDeclaration, data: Unit) {
         try {
+            // 默认属性只能声明一次。
             if (this.property != null) {
                 val msg = "@DefaultDomain annotations can only be used once"
                 throw NoSuchElementException(msg)

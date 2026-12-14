@@ -54,6 +54,7 @@ class BaseRxHttpGenerator(
 
         val methodList = ArrayList<FunSpec>() //方法集合
 
+        // 启用 RxJava 后才引入响应式 API。
         if (isDependenceRxJava()) {
             FunSpec.builder("toObservable")
                 .addTypeVariable(t)
@@ -113,6 +114,7 @@ class BaseRxHttpGenerator(
                 .let { methodList.add(it) }
 
 
+            // 仅为Android生成平台相关接口。
             if (isAndroidPlatform) {
                 val context = ClassName("android.content", "Context")
                 val uri = ClassName("android.net", "Uri")
@@ -207,8 +209,10 @@ class BaseRxHttpGenerator(
         val fileName = "BaseRxHttp"
         val typeSpecBuilder = TypeSpec.classBuilder(fileName)
 
+        // 有静态入口时才需要伴生对象。
         if (isDependenceRxJava() || companionFunList.isNotEmpty()) {
             val companionBuilder = TypeSpec.companionObjectBuilder()
+            // 启用 RxJava 后才引入响应式 API。
             if (isDependenceRxJava()) {
                 val codeBlock = CodeBlock.of(
                     """
@@ -226,6 +230,7 @@ class BaseRxHttpGenerator(
                 )
                 companionBuilder.addInitializerBlock(codeBlock)
             }
+            // 收集非空的伴生方法列表。
             if (companionFunList.isNotEmpty()) {
                 companionBuilder.addFunctions(companionFunList)
             }
@@ -247,6 +252,7 @@ class BaseRxHttpGenerator(
 
         val kSFiles = mutableListOf<KSFile>()
         kSFiles.addAll(parserVisitor.originatingKSFiles)
+        // 没有关联源文件时尝试补入默认源文件。
         if (kSFiles.isEmpty()) {
             defaultKsFile?.let { kSFiles.add(it) }
         }

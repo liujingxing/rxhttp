@@ -44,11 +44,13 @@ import java.io.File
  */
 class FlowFragment : BaseFragment<FlowFragmentBinding>(), View.OnClickListener {
 
+    // 指定 Flow 示例的绑定布局。
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.flow_fragment)
     }
 
+    // 在视图就绪后配置页面交互。
     override fun FlowFragmentBinding.onViewCreated(savedInstanceState: Bundle?) {
         click = this@FlowFragment
     }
@@ -288,14 +290,17 @@ class FlowFragment : BaseFragment<FlowFragmentBinding>(), View.OnClickListener {
     }
 
 
+    // 清空页面请求日志。
     private fun FlowFragmentBinding.clearLog(view: View) {
         tvResult.text = ""
         tvResult.setBackgroundColor(Color.TRANSPARENT)
     }
 
+    // 将点击事件分发给对应请求示例。
     override fun onClick(v: View) {
         mBinding.run {
             lifecycleScope.launch {
+                // 按控件标识分发不同请求。
                 when (v.id) {
                     R.id.sendGet -> sendGet(v)
                     R.id.sendPostForm -> sendPostForm(v)

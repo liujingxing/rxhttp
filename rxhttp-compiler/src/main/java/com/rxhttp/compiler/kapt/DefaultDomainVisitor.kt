@@ -20,8 +20,10 @@ class DefaultDomainVisitor(
 
     private var element: VariableElement? = null
 
+    // 校验并保存唯一的默认域名声明。
     fun set(elements: Set<Element>) {
         try {
+            // 限制默认配置的唯一性。
             if (elements.size > 1) {
                 val msg = "@DefaultDomain annotations can only be used once"
                 throw NoSuchElementException(msg)

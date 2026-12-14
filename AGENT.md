@@ -67,7 +67,7 @@ class Example {}
 
 ### 6. 为所有文件编写对应的测试逻辑
 
-每个文件都必须有对应的测试逻辑。新增或修改文件时，必须同步补齐或更新测试，覆盖正常流程、适用的边界条件和异常场景，并通过断言验证预期结果。
+所有单元测试和设备测试统一使用 Kotlin 编写。每个文件都必须有对应的测试逻辑。新增或修改文件时，必须同步补齐或更新测试，覆盖正常流程、适用的边界条件和异常场景，并通过断言验证预期结果。
 
 ## RxHttp 项目约定
 
@@ -86,6 +86,6 @@ class Example {}
 | 示例中的异步请求和编译器测试 | `./gradlew :app:testDebugUnitTest` |
 | 注解、生成代码、转换器或示例集成 | `./gradlew :app:assembleDebug` |
 
-网络行为测试可参考 `AsyncTest.java`，使用 MockWebServer 构造响应。编译器测试见 `app/src/test/java/com/rxhttp/compiler/KspProcessorTest.kt`。其中部分用例预期编译失败，验证生成代码能正常编译时还需构建示例。
+网络行为测试可参考 `AsyncTest.kt`，使用 MockWebServer 构造响应。编译器测试见 `app/src/test/java/com/rxhttp/compiler/KspProcessorTest.kt`。用例验证 KSP 生成入口及泛型推导，验证生成代码能正常编译时还需构建示例。
 
 示例默认构建只验证 RxHttp 的 KSP 路径。若修改涉及 KAPT，可在 `app/build.gradle.kts` 中临时将 `ksp(projects.rxhttpCompiler)` 切换为 `kapt(projects.rxhttpCompiler)`，重新构建示例，验证后恢复本次临时改动。

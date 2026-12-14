@@ -12,5 +12,6 @@ import okhttp3.Response;
  */
 public interface Parser<T> {
 
+    // 将HTTP响应解析为目标类型。
     T onParse(Response response) throws IOException;
 }

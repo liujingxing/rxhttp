@@ -50,11 +50,13 @@ public class ResponseParser<T> extends TypeParser<T> {
         super(type);
     }
 
+    // 将HTTP响应解析为目标类型。
     @SuppressWarnings("unchecked")
     @Override
     public T onParse(@NotNull okhttp3.Response response) throws IOException {
         Response<T> data = Converter.convertTo(response, Response.class, types);
         T t = data.getData(); //获取data字段
+        // 字符串结果缺失时尝试使用提示信息。
         if (t == null && types[0] == String.class) {
             /*
              * 考虑到有些时候服务端会返回：{"errorCode":0,"errorMsg":"关注成功"}  类似没有data的数据
@@ -63,6 +65,7 @@ public class ResponseParser<T> extends TypeParser<T> {
              */
             t = (T) data.getMsg();
         }
+        // 业务失败或缺少结果时抛出解析异常。
         if (data.getCode() != 0 || t == null) {//code不等于0，说明数据不正确，抛出异常
             throw new ParseException(String.valueOf(data.getCode()), data.getMsg(), response);
         }

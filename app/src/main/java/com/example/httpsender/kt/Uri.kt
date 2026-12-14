@@ -11,6 +11,7 @@ import android.util.Log
  * Time: 15:33
  */
 
+// 按条件查找资源。
 fun Uri.dimQuery(context: Context, displayName: String) {
     context.contentResolver.query(this, null,
         "_display_name LIKE '%$displayName%'",null, null)?.use {
@@ -27,11 +28,13 @@ fun Uri.dimQuery(context: Context, displayName: String) {
     }
 }
 
+// 按条件清理资源。
 fun Uri.dimDelete(context: Context, displayName: String) {
     val delete = context.contentResolver.delete(this, "_display_name LIKE '%$displayName%'", null)
     Log.e("LJX", "delete=$delete")
 }
 
+// 删除指定资源。
 fun Uri.delete(context: Context, displayName: String) {
     val delete = context.contentResolver.delete(this, "_display_name=?", arrayOf(displayName))
     Log.e("LJX", "delete=$delete")

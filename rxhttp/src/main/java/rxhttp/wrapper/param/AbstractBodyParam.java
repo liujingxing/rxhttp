@@ -23,13 +23,16 @@ public abstract class AbstractBodyParam<P extends AbstractBodyParam<P>> extends 
         super(url, method);
     }
 
+    // 根据请求参数构建待发送的正文。
     @Override
     public final RequestBody buildRequestBody() {
         RequestBody requestBody = getRequestBody();
         //Wrap RequestBody if callback not null
+        // 有监听器时才需要进度包装。
         return callback != null ? new ProgressRequestBody(requestBody, callback) : requestBody;
     }
 
+    // 注册传输进度监听器。
     public final P setProgressCallback(int minPeriod, ProgressCallback callback) {
         this.callback = new ProgressCallbackHelper(minPeriod, callback);
         return self();

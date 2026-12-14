@@ -14,6 +14,10 @@ dependencies {
 //    implementation(libs.rxhttp.annotation)
     implementation(projects.rxhttpAnnotation)
     implementation(libs.symbol.processing.api)
+
+    testImplementation(libs.junit)
+    testImplementation(projects.rxhttp)
+    testImplementation(libs.okhttp)
 }
 
 val jdkVersion = providers.gradleProperty("jdk_version").get()

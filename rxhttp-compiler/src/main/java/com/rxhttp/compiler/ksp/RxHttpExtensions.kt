@@ -59,6 +59,7 @@ class RxHttpExtensions(private val logger: KSPLogger) {
         val customParser = ksClass.toClassName()
         //遍历构造方法
         for (constructor in ksClass.getConstructors()) {
+            // 跳过无法接收泛型信息的构造函数。
             if (!constructor.isValid(typeCount)) continue
             val classTypeParams = ksClass.typeParameters.toTypeParameterResolver()
             val functionTypeParams =
@@ -71,6 +72,7 @@ class RxHttpExtensions(private val logger: KSPLogger) {
             val parameterList = typeParameterSpecs.subList(typeCount, typeParameterSpecs.size)
 
             val modifiers = ArrayList<KModifier>()
+            // 按声明传递泛型变量。
             if (typeVariableNames.isNotEmpty()) {
                 modifiers.add(KModifier.INLINE)
             }
@@ -82,6 +84,7 @@ class RxHttpExtensions(private val logger: KSPLogger) {
                 .filter { it.isNotEmpty() }
                 .joinToString()
 
+            // 泛型响应式接口需要额外的类型重载。
             if (typeVariableNames.isNotEmpty() && isDependenceRxJava()) {  //对声明了泛型的解析器，生成kotlin编写的toObservableXxx方法
                 val toObservableXxxFunName = "toObservable$key"
                 val toObservableXxxFunBody = "return $toObservableXxxFunName$types($finalParams)"
@@ -99,6 +102,7 @@ class RxHttpExtensions(private val logger: KSPLogger) {
 
             val funBody: String
             val argType: TypeName =
+                // 单类型变量可直接作为解析结果。
                 if (typeCount == 1 && onParserFunReturnType is TypeVariableName) {
                     val baseRxHttp = ClassName(rxHttpPackage, "BaseRxHttp")
                     val wrapFun = "%T.wrap${customParser.simpleName}"
@@ -106,6 +110,7 @@ class RxHttpExtensions(private val logger: KSPLogger) {
                     baseRxHttp
                 } else {
                     var params = finalParams
+                    // 将多个类型描述符合并为构造函数需要的数组。
                     if (typeOfs.isNotEmpty() &&
                         originParameterSpecs.first().isArrayType() &&
                         onParserFunReturnType !is TypeVariableName
@@ -143,10 +148,12 @@ class RxHttpExtensions(private val logger: KSPLogger) {
     }
 
 
+    // 将生成的类输出到目标文件。
     fun generateClassFile(codeGenerator: CodeGenerator, defaultKsFile: KSFile?) {
         val fileSpec =
             getRxHttpExtensionFileSpec(toObservableXxxFunList, toAwaitXxxFunList, toFlowXxxFunList)
         val originatingKSFiles = fileSpec.originatingKSFiles().toMutableList()
+        // 没有关联源文件时尝试补入默认源文件。
         if (originatingKSFiles.isEmpty()) {
             defaultKsFile?.let { originatingKSFiles.add(it) }
         }

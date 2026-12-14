@@ -24,13 +24,14 @@ public class TokenInterceptor implements Interceptor {
     //保存刷新后的token
     private final AtomicReference<String> atomicToken = new AtomicReference<>();
 
-    //token刷新时间
+    // 仅在响应标记凭证过期时刷新并重试一次
     @NotNull
     @Override
     public Response intercept(Chain chain) throws IOException {
         Request request = chain.request();
         Response originalResponse = chain.proceed(request);
         String code = originalResponse.header("xxx"); //其中xxx，自己跟服务端协定
+        // 业务码标记凭证失效时尝试刷新。
         if ("-1".equals(code)) { //token 失效 这里根据自己的业务需求写判断条件
             atomicToken.set(null);
             return handleTokenInvalid(chain, request);
@@ -42,6 +43,7 @@ public class TokenInterceptor implements Interceptor {
     private Response handleTokenInvalid(Chain chain, Request request) throws IOException {
         boolean success = refreshToken();
         Request newRequest;
+        // 凭证刷新成功后重试原请求。
         if (success) { //刷新成功，重新添加token
             newRequest = request.newBuilder()
                 .header("xxx", atomicToken.get())  //其中xxx，自己跟服务端协定

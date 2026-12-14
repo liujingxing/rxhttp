@@ -15,11 +15,13 @@ import okhttp3.HttpUrl;
  */
 public interface ICookieJar extends CookieJar {
 
+    // 保存服务器返回的Cookie。
     @Override
     default void saveFromResponse(@NotNull HttpUrl url, @NotNull List<Cookie> cookies) {
         saveCookie(url, cookies);
     }
 
+    // 为请求加载可用Cookie。
     @Override
     default List<Cookie> loadForRequest(@NotNull HttpUrl url) {
         return loadCookie(url);

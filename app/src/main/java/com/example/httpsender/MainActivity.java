@@ -45,12 +45,14 @@ public class MainActivity extends AppCompatActivity {
 
     private final List<String> mDataList = new ArrayList<>();
 
+    // 配置系统栏边距并绑定四个示例页面。
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         mBinding = DataBindingUtil.setContentView(this, R.layout.main_activity);
         ViewCompat.setOnApplyWindowInsetsListener(mBinding.getRoot(), new OnApplyWindowInsetsListener() {
+            // 按系统栏占用区域调整布局。
             @NonNull
             @Override
             public WindowInsetsCompat onApplyWindowInsets(@NonNull View v, @NonNull WindowInsetsCompat insets) {
@@ -76,15 +78,19 @@ public class MainActivity extends AppCompatActivity {
         initMagicIndicator();
     }
 
+    // 关联分页器和页面指示器。
     public void initMagicIndicator() {
         MagicIndicator magicIndicator = mBinding.magicIndicator;
         CommonNavigator commonNavigator = new CommonNavigator(this);
         commonNavigator.setAdapter(new CommonNavigatorAdapter() {
+            // 返回可显示的页面数量。
             @Override
             public int getCount() {
+                // 尚未加载数据时避免访问列表。
                 return mDataList == null ? 0 : mDataList.size();
             }
 
+            // 为指定页面创建标题视图。
             @Override
             public IPagerTitleView getTitleView(Context context, final int index) {
                 SimplePagerTitleView simplePagerTitleView = new ScaleTransitionPagerTitleView(context);
@@ -97,6 +103,7 @@ public class MainActivity extends AppCompatActivity {
                 return simplePagerTitleView;
             }
 
+            // 构建随页面移动的指示器。
             @Override
             public IPagerIndicator getIndicator(Context context) {
                 LinePagerIndicator indicator = new LinePagerIndicator(context);
@@ -115,6 +122,7 @@ public class MainActivity extends AppCompatActivity {
         ViewPagerHelper.bind(magicIndicator, mBinding.viewPager);
     }
 
+    // 按屏幕密度换算像素。
     private int dp2px(double dpValue) {
         float density = getResources().getDisplayMetrics().density;
         return (int) (dpValue * density + 0.5);

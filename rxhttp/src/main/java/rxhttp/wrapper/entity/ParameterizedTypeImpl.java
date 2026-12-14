@@ -20,10 +20,12 @@ public class ParameterizedTypeImpl implements ParameterizedType {
     private final Type ownerType;
     private final Type[] actualTypeArguments;
 
+    // 保存原始类型和实际类型参数。
     public ParameterizedTypeImpl(Type rawType, Type actualType) {
         this(null, rawType, actualType);
     }
 
+    // 保存原始类型和实际类型参数。
     public ParameterizedTypeImpl(@Nullable Type ownerType, Type rawType, Type... actualTypeArguments) {
         this.rawType = rawType;
         this.ownerType = ownerType;
@@ -34,6 +36,7 @@ public class ParameterizedTypeImpl implements ParameterizedType {
     public static ParameterizedType get(@NotNull Type rawType, @NotNull Type... types) {
         final int length = types.length;
         Type lastType = Utils.getWrapType(types[length - 1]);
+        // 从最内层类型向外包裹，保留多层列表的嵌套关系。
         for (int i = length - 2; i >= 0; i--) {
             lastType = new ParameterizedTypeImpl(types[i], lastType);
         }
@@ -51,16 +54,19 @@ public class ParameterizedTypeImpl implements ParameterizedType {
         return new ParameterizedTypeImpl(null, rawType, newTypes);
     }
 
+    // 获取实际泛型参数。
     @Override
     public final Type @NotNull [] getActualTypeArguments() {
         return actualTypeArguments;
     }
 
+    // 返回声明该类型的外围类型。
     @Override
     public final Type getOwnerType() {
         return ownerType;
     }
 
+    // 返回未参数化的原始类型。
     @Override
     public final @NotNull Type getRawType() {
         return rawType;

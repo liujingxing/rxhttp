@@ -44,9 +44,11 @@ public class JsonArrayParam extends AbstractBodyParam<JsonArrayParam> {
         super(url, method);
     }
 
+    // 获取待发送的请求体。
     @Override
     public RequestBody getRequestBody() {
         final List<?> jsonArray = bodyParam;
+        // 未添加数组元素时发送空正文。
         if (jsonArray == null)
             return RequestBody.create(null, new byte[0]);
         return convert(jsonArray);
@@ -64,6 +66,7 @@ public class JsonArrayParam extends AbstractBodyParam<JsonArrayParam> {
         return this;
     }
 
+    // 追加当前请求格式支持的参数。
     @Override
     public JsonArrayParam add(String key, @Nullable Object value) {
         HashMap<String, Object> map = new HashMap<>();
@@ -71,30 +74,37 @@ public class JsonArrayParam extends AbstractBodyParam<JsonArrayParam> {
         return add(map);
     }
 
+    // 批量追加请求参数。
     public JsonArrayParam addAll(String jsonElement) {
         JsonElement element = JsonParser.parseString(jsonElement);
+        // 将数组元素逐个加入目标。
         if (element.isJsonArray()) {
             return addAll(element.getAsJsonArray());
+        // 按键值对追加对象中的字段。
         } else if (element.isJsonObject()) {
             return addAll(element.getAsJsonObject());
         }
         return add(JsonUtil.toAny(element));
     }
 
+    // 批量追加请求参数。
     public JsonArrayParam addAll(JsonObject jsonObject) {
         return addAll(JsonUtil.toMap(jsonObject));
     }
 
+    // 批量追加请求参数。
     @Override
     public JsonArrayParam addAll(@NotNull Map<String, ?> map) {
         initList();
         return super.addAll(map);
     }
 
+    // 批量追加请求参数。
     public JsonArrayParam addAll(JsonArray jsonArray) {
         return addAll(JsonUtil.toList(jsonArray));
     }
 
+    // 批量追加请求参数。
     public JsonArrayParam addAll(List<?> list) {
         initList();
         for (Object object : list) {
@@ -103,21 +113,25 @@ public class JsonArrayParam extends AbstractBodyParam<JsonArrayParam> {
         return this;
     }
 
+    // 将JSON片段并入当前请求体。
     public JsonArrayParam addJsonElement(String jsonElement) {
         JsonElement element = JsonParser.parseString(jsonElement);
         return add(JsonUtil.toAny(element));
     }
 
+    // 将JSON片段并入当前请求体。
     public JsonArrayParam addJsonElement(String key, String jsonElement) {
         JsonElement element = JsonParser.parseString(jsonElement);
         return add(key, JsonUtil.toAny(element));
     }
 
+    // 读取请求体中的参数。
     @Nullable
     public List<Object> getBodyParam() {
         return bodyParam;
     }
 
+    // 根据参与缓存的参数生成键。
     @Override
     public String buildCacheKey() {
         List<KeyValuePair> queryPairs = CacheUtil.excludeCacheKey(getQueryParam());
@@ -128,22 +142,28 @@ public class JsonArrayParam extends AbstractBodyParam<JsonArrayParam> {
         return builder.toString();
     }
 
+    // 按需初始化数组容器。
     private void initList() {
+        // 首次添加字段时分配参数集合。
         if (bodyParam == null) bodyParam = new ArrayList<>();
     }
 
+    // 获取数据转换器。
     @Override
     protected IConverter getConverter() {
         IConverter converter = super.getConverter();
+        // 当前转换器不支持 JSON 时回退到全局转换器。
         if (!(converter instanceof JsonConverter)) {
             converter = RxHttpPlugins.getConverter();
         }
         return converter;
     }
 
+    // 生成供诊断使用的文本表示。
     @Override
     public String toString() {
         String url = getSimpleUrl();
+        // 只有绝对地址才能安全地构建带参数的日志地址。
         if (url.startsWith("http")) {
             url = getUrl();
         }

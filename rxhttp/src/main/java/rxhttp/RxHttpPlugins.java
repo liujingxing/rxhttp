@@ -43,36 +43,45 @@ public class RxHttpPlugins {
     private InternalCache cache;
     private CacheStrategy cacheStrategy = new CacheStrategy(CacheMode.ONLY_NETWORK);
 
+    // 限制插件配置实例的创建。
     private RxHttpPlugins() {
     }
 
+    // 注册全局HTTP客户端。
     public static RxHttpPlugins init(OkHttpClient okHttpClient) {
         plugins.okClient = okHttpClient;
         return plugins;
     }
 
+    // 判断全局客户端是否已初始化。
     public static boolean isInit() {
         return plugins.okClient != null;
     }
 
+    // 取得调用使用的HTTP客户端。
     public static OkHttpClient getOkHttpClient() {
+        // 未配置客户端时延迟创建默认实例。
         if (plugins.okClient == null)
             init(getDefaultOkHttpClient());
         return plugins.okClient;
     }
 
+    // 基于默认配置创建客户端构建器。
     public static OkHttpClient.Builder newOkClientBuilder() {
         return getOkHttpClient().newBuilder();
     }
 
+    // 配置调试日志及展示选项。
     public RxHttpPlugins setDebug(boolean debug) {
         return setDebug(debug, false, -1);
     }
 
+    // 配置调试日志及展示选项。
     public RxHttpPlugins setDebug(boolean debug, boolean segmentPrint) {
         return setDebug(debug, segmentPrint, -1);
     }
 
+    // 配置调试日志及展示选项。
     public RxHttpPlugins setDebug(boolean debug, boolean segmentPrint, int indentSpaces) {
         LogUtil.setDebug(debug, segmentPrint, indentSpaces);
         return this;
@@ -97,20 +106,26 @@ public class RxHttpPlugins {
         return this;
     }
 
+    // 设置请求和响应转换器。
     public RxHttpPlugins setConverter(IConverter converter) {
+        // 缺少转换器时无法完成类型转换。
         if (converter == null)
             throw new IllegalArgumentException("converter can not be null");
         this.converter = converter;
         return this;
     }
 
+    // 获取数据转换器。
     public static IConverter getConverter() {
         return plugins.converter;
     }
 
+    // 执行全局请求参数装配。
     public static void onParamAssembly(@NotNull Param<?> source) {
+        // 请求禁用装配时跳过全局回调。
         if (!source.isAssemblyEnabled()) return;
         Consumer<? super Param<?>> consumer = plugins.onParamAssembly;
+        // 已注册时才执行参数装配。
         if (consumer != null) {
             consumer.accept(source);
         }
@@ -119,22 +134,28 @@ public class RxHttpPlugins {
     // Decoder source
     public static String onResultDecoder(String source) throws IOException {
         Function<String, String> f = plugins.decoder;
+        // 已注册时才执行结果解码。
         return f != null ? f.apply(source) : source;
     }
 
+    // 配置磁盘缓存及默认策略。
     public RxHttpPlugins setCache(File directory, long maxSize) {
         return setCache(directory, maxSize, CacheMode.ONLY_NETWORK, Long.MAX_VALUE);
     }
 
+    // 配置磁盘缓存及默认策略。
     public RxHttpPlugins setCache(File directory, long maxSize, long cacheValidTime) {
         return setCache(directory, maxSize, CacheMode.ONLY_NETWORK, cacheValidTime);
     }
 
+    // 配置磁盘缓存及默认策略。
     public RxHttpPlugins setCache(File directory, long maxSize, CacheMode cacheMode) {
         return setCache(directory, maxSize, cacheMode, Long.MAX_VALUE);
     }
 
+    // 配置磁盘缓存及默认策略。
     public RxHttpPlugins setCache(File directory, long maxSize, CacheMode cacheMode, long cacheValidTime) {
+        // 缓存容量必须为正。
         if (maxSize <= 0) {
             throw new IllegalArgumentException("maxSize > 0 required but it was " + maxSize);
         }
@@ -144,10 +165,12 @@ public class RxHttpPlugins {
         return this;
     }
 
+    // 获取请求使用的缓存策略。
     public static CacheStrategy getCacheStrategy() {
         return new CacheStrategy(plugins.cacheStrategy);
     }
 
+    // 获取缓存存取接口。
     public static InternalCache getCache() {
         return plugins.cache;
     }
@@ -157,17 +180,20 @@ public class RxHttpPlugins {
      */
     public static InternalCache getCacheOrThrow() {
         final InternalCache cache = plugins.cache;
+        // 未初始化缓存时无法执行缓存操作。
         if (cache == null) {
             throw new IllegalArgumentException("Call 'setCache(File,long)' method to set the cache directory and size before using the cache");
         }
         return cache;
     }
 
+    // 设置不参与缓存键的参数名。
     public RxHttpPlugins setExcludeCacheKeys(String... keys) {
         excludeCacheKeys = Arrays.asList(keys);
         return this;
     }
 
+    // 读取缓存键排除列表。
     public static List<String> getExcludeCacheKeys() {
         return plugins.excludeCacheKeys;
     }
@@ -182,22 +208,28 @@ public class RxHttpPlugins {
         cancelAll(plugins.okClient, tag);
     }
 
+    // 取消排队和执行中的匹配请求。
     public static void cancelAll(@Nullable OkHttpClient okClient) {
+        // 客户端尚未初始化时没有请求可取消。
         if (okClient == null) return;
         okClient.dispatcher().cancelAll();
     }
 
+    // 取消排队和执行中的匹配请求。
     public static void cancelAll(@Nullable OkHttpClient okClient, @Nullable Object tag) {
+        // 缺少标签或客户端时不进行匹配。
         if (tag == null || okClient == null) return;
         Dispatcher dispatcher = okClient.dispatcher();
 
         for (Call call : dispatcher.queuedCalls()) {
+            // 只取消指定标签的请求。
             if (tag.equals(call.request().tag())) {
                 call.cancel();
             }
         }
 
         for (Call call : dispatcher.runningCalls()) {
+            // 只取消指定标签的请求。
             if (tag.equals(call.request().tag())) {
                 call.cancel();
             }

@@ -13,12 +13,14 @@ private val HEX_DIGITS =
 
 private const val PATH_SEGMENT_ALWAYS_ENCODE_SET = " \"<>^`{}|\\?#"
 
+// 按路径段规则执行百分号编码。
 internal fun String.canonicalizeForPath(alreadyEncoded: Boolean): String {
     var codePoint: Int
     var i = 0
     val limit = length
     while (i < limit) {
         codePoint = codePointAt(i)
+        // 转义路径保留字符并保护未编码的分隔符。
         if (codePoint < 0x20 ||
             codePoint >= 0x7f ||
             codePoint.toChar() in PATH_SEGMENT_ALWAYS_ENCODE_SET ||
@@ -37,6 +39,7 @@ internal fun String.canonicalizeForPath(alreadyEncoded: Boolean): String {
     return this
 }
 
+// 按路径段规则执行百分号编码。
 private fun Buffer.canonicalizeForPath(
     input: String,
     pos: Int,
@@ -48,20 +51,24 @@ private fun Buffer.canonicalizeForPath(
     var i = pos
     while (i < limit) {
         codePoint = input.codePointAt(i)
+        // 已编码的输入中跳过无效空白。
         if (alreadyEncoded && (codePoint == '\t'.code || codePoint == '\n'.code ||
                 codePoint == '\u000c'.code || codePoint == '\r'.code)
         ) {
             // Skip this character.
+        // 转义路径保留字符并保护未编码的分隔符。
         } else if (codePoint < 0x20 ||
             codePoint >= 0x7f ||
             codePoint.toChar() in PATH_SEGMENT_ALWAYS_ENCODE_SET ||
             !alreadyEncoded && (codePoint == '/'.code || codePoint == '%'.code)
         ) {
             // Percent encode this character.
+            // 首次转义时才分配UTF8缓冲区。
             if (utf8Buffer == null) {
                 utf8Buffer = Buffer()
             }
             utf8Buffer.writeUtf8CodePoint(codePoint)
+            // 按 UTF-8 字节而非字符编码，确保多字节路径段可以还原。
             while (!utf8Buffer.exhausted()) {
                 val b: Int = utf8Buffer.readByte().toInt() and 0xff
                 writeByte('%'.code)

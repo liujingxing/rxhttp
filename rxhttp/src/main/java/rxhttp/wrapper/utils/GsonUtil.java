@@ -21,6 +21,7 @@ import java.lang.reflect.Type;
 public class GsonUtil {
 
     private static final JsonDeserializer<String> STRING = (json, typeOfT, context) -> {
+        // 基本值直接读取标量。
         if (json instanceof JsonPrimitive) {
             return json.getAsString();
         } else {
@@ -28,15 +29,19 @@ public class GsonUtil {
         }
     };
     private static final JsonDeserializer<Integer> INTEGER = (json, typeOfT, context) -> {
+        // 空文本不进入JSON解析器。
         return isEmpty(json) ? 0 : json.getAsInt();
     };
     private static final JsonDeserializer<Float> FLOAT = (json, typeOfT, context) -> {
+        // 空文本不进入JSON解析器。
         return isEmpty(json) ? 0.0f : json.getAsFloat();
     };
     private static final JsonDeserializer<Double> DOUBLE = (json, typeOfT, context) -> {
+        // 空文本不进入JSON解析器。
         return isEmpty(json) ? 0.0 : json.getAsDouble();
     };
     private static final JsonDeserializer<Long> LONG = (json, typeOfT, context) -> {
+        // 空文本不进入JSON解析器。
         return isEmpty(json) ? 0L : json.getAsLong();
     };
 
@@ -55,21 +60,25 @@ public class GsonUtil {
     public static <T> T fromJson(String json, Type type) {
         Gson gson = buildGson();
         T t = gson.fromJson(json, type);
+        // 空解析结果不能交给调用方。
         if (t == null) {
             throw new JsonSyntaxException("The string '" + json + "' could not be deserialized to " + type + " object");
         }
         return t;
     }
 
+    // 将对象编码为JSON文本。
     public static String toJson(Object object) {
         return buildGson().toJson(object);
     }
 
 
+    // 获取共享Gson配置。
     public static Gson buildGson() {
         return GsonHolder.gson;
     }
 
+    // 创建新的Gson实例。
     private static Gson newGson() {
         return new GsonBuilder()
             .disableHtmlEscaping()
@@ -85,6 +94,7 @@ public class GsonUtil {
             .create();
     }
 
+    // 判断文本是否缺失或为空。
     private static boolean isEmpty(JsonElement jsonElement) {
         try {
             String str = jsonElement.getAsString();

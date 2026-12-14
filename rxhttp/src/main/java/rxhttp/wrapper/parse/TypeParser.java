@@ -14,10 +14,12 @@ public abstract class TypeParser<T> implements Parser<T> {
 
     protected final Type[] types;
 
+    // 确定解析时使用的泛型参数。
     public TypeParser() {
         types = TypeUtil.getActualTypeParameters(getClass());
     }
 
+    // 确定解析时使用的泛型参数。
     protected TypeParser(Type... types) {
         this.types = types;
     }

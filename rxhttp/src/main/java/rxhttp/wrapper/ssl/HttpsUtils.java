@@ -33,10 +33,12 @@ public class HttpsUtils {
         public X509TrustManager trustManager;
     }
 
+    // 配置证书和密钥并创建TLS套接字工厂。
     public static SSLParams getSslSocketFactory() {
         return getSslSocketFactory(null, null, null);
     }
 
+    // 配置证书和密钥并创建TLS套接字工厂。
     public static SSLParams getSslSocketFactory(InputStream[] certificates, InputStream bksFile, String password) {
         SSLParams sslParams = new SSLParams();
         try {
@@ -44,6 +46,7 @@ public class HttpsUtils {
             KeyManager[] keyManagers = prepareKeyManager(bksFile, password);
             SSLContext sslContext = SSLContext.getInstance("TLS");
             X509TrustManager trustManager;
+            // 有自定义信任管理器时应用证书配置。
             if (trustManagers != null) {
                 trustManager = new MyTrustManager(chooseTrustManager(trustManagers));
             } else {
@@ -59,23 +62,28 @@ public class HttpsUtils {
     }
 
     private static class UnSafeTrustManager implements X509TrustManager {
+        // 此实现未校验客户端证书链。
         @Override
         public void checkClientTrusted(X509Certificate[] chain, String authType)
             throws CertificateException {
         }
 
+        // 此分支不校验服务端证书链，不能用于验证对端身份。
         @Override
         public void checkServerTrusted(X509Certificate[] chain, String authType)
             throws CertificateException {
         }
 
+        // 返回信任管理器接受的签发者集合。
         @Override
         public X509Certificate[] getAcceptedIssuers() {
             return new X509Certificate[]{};
         }
     }
 
+    // 从输入证书创建信任管理器。
     private static TrustManager[] prepareTrustManager(InputStream... certificates) {
+        // 未提供证书时跳过证书库构建。
         if (certificates == null || certificates.length <= 0) return null;
         try {
 
@@ -87,6 +95,7 @@ public class HttpsUtils {
                 String certificateAlias = Integer.toString(index++);
                 keyStore.setCertificateEntry(certificateAlias, certificateFactory.generateCertificate(certificate));
                 try {
+                    // 只将有效证书写入证书库。
                     if (certificate != null)
                         certificate.close();
                 } catch (IOException e) {
@@ -108,8 +117,10 @@ public class HttpsUtils {
 
     }
 
+    // 从客户端密钥库构建密钥管理器。
     private static KeyManager[] prepareKeyManager(InputStream bksFile, String password) {
         try {
+            // 缺少客户端密钥库或密码时跳过双向认证。
             if (bksFile == null || password == null) return null;
 
             KeyStore clientKeyStore = KeyStore.getInstance("BKS");
@@ -126,8 +137,10 @@ public class HttpsUtils {
         return null;
     }
 
+    // 选取X509信任管理器。
     private static X509TrustManager chooseTrustManager(TrustManager[] trustManagers) {
         for (TrustManager trustManager : trustManagers) {
+            // 选取支持X509的信任管理器。
             if (trustManager instanceof X509TrustManager) {
                 return (X509TrustManager) trustManager;
             }
@@ -140,6 +153,7 @@ public class HttpsUtils {
         private X509TrustManager defaultTrustManager;
         private X509TrustManager localTrustManager;
 
+        // 保存验证证书链所需的信任管理器。
         public MyTrustManager(X509TrustManager localTrustManager) throws NoSuchAlgorithmException, KeyStoreException {
             TrustManagerFactory var4 = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
             var4.init((KeyStore) null);
@@ -148,11 +162,13 @@ public class HttpsUtils {
         }
 
 
+        // 此实现未校验客户端证书链。
         @Override
         public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
 
         }
 
+        // 先检查系统信任库，验证失败时再尝试本地证书。
         @Override
         public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
             try {
@@ -163,6 +179,7 @@ public class HttpsUtils {
         }
 
 
+        // 返回信任管理器接受的签发者集合。
         @Override
         public X509Certificate[] getAcceptedIssuers() {
             return new X509Certificate[0];

@@ -11,6 +11,7 @@ import kotlin.reflect.KClass
  * Time: 16:33
  */
 
+// 打开指定页面。
 fun <T : Activity> Activity.startActivity(clazz: KClass<T>, block: (Intent.() -> Unit)? = null) {
     val intent = Intent(this, clazz.java).apply {
         block?.invoke(this)
@@ -18,6 +19,7 @@ fun <T : Activity> Activity.startActivity(clazz: KClass<T>, block: (Intent.() ->
     startActivity(intent)
 }
 
+// 打开指定页面。
 fun <T : Activity> Fragment.startActivity(clazz: KClass<T>, block: (Intent.() -> Unit)? = null) {
     val intent = Intent(activity, clazz.java).apply {
         block?.invoke(this)

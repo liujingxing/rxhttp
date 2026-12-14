@@ -8,5 +8,6 @@ package rxhttp.wrapper.callback;
  */
 public interface ProgressCallback {
 
+    // 通知本次传输的进度。
     void onProgress(long currentSize, long totalSize, long speed);
 }

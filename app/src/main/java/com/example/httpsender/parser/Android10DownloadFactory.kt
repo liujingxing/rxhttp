@@ -44,7 +44,9 @@ class Android10DownloadFactory @JvmOverloads constructor(
     @RequiresApi(Build.VERSION_CODES.Q)
     fun getInsertUri() = MediaStore.Downloads.EXTERNAL_CONTENT_URI
 
+    // 查找已存在的下载记录。
     override fun query(): Uri? {
+        // Android10起适配分区存储。
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             getInsertUri().query(context, filename, relativePath)
         } else {
@@ -53,13 +55,16 @@ class Android10DownloadFactory @JvmOverloads constructor(
         }
     }
 
+    // 为下载目标创建存储记录。
     override fun insert(response: Response): Uri {
+        // Android10起适配分区存储。
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val uri = getInsertUri().query(context, filename, relativePath)
             /*
              * 通过查找，要插入的Uri已经存在，就无需再次插入
              * 否则会出现新插入的文件，文件名被系统更改的现象，因为insert不会执行覆盖操作
              */
+            // 取得有效资源地址后再操作。
             if (uri != null) return uri
             ContentValues().run {
                 put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath) //下载到指定目录

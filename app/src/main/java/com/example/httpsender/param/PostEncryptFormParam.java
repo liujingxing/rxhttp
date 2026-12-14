@@ -14,23 +14,27 @@ import rxhttp.wrapper.param.Method;
 @Param(methodName = "postEncryptForm")
 public class PostEncryptFormParam extends FormParam {
 
+    // 初始化加密表单参数。
     public PostEncryptFormParam(String url) {
         super(url, Method.POST);
     }
 
+    // 初始化加密表单参数。
     public PostEncryptFormParam(String url, Method method) {
         super(url, method);
     }
 
+    // 演示自定义参数方法的生成。
     public PostEncryptFormParam test1(String s) {
         return this;
     }
 
-    //此方法会在
+    // 验证生成代码对 long 和 float 参数的转发。
     public PostEncryptFormParam test2(long a, float b) {
         return this;
     }
 
+    // 用求和结果验证生成方法能转发非链式返回值。
     public int add(int a, int b) {
         return a + b;
     }

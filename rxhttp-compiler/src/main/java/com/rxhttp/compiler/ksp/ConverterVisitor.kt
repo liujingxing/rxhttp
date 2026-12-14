@@ -27,15 +27,18 @@ class ConverterVisitor(
     val originatingKSFiles: List<KSFile>
         get() = elementMap.values.map { it.containingFile!! }
 
+    // 收集带注解的属性并检查声明。
     @KspExperimental
     override fun visitPropertyDeclaration(property: KSPropertyDeclaration, data: Unit) {
         try {
             property.checkConverterProperty(resolver)
             val annotation = property.getAnnotationsByType(Converter::class).firstOrNull()
             var name = annotation?.name
+            // 注解未指定名称时从声明名推导生成入口。
             if (name.isNullOrBlank()) {
                 name = property.simpleName.asString().firstLetterUpperCase()
             }
+            // 防止同名声明覆盖已收集的配置。
             if (elementMap.containsKey(name)) {
                 val msg =
                     "The variable '${property.simpleName.asString()}' in the @Converter annotation 'name = $name' is duplicated"
@@ -47,6 +50,7 @@ class ConverterVisitor(
         }
     }
 
+    // 生成可公开调用的函数列表。
     fun getFunList(): List<FunSpec> {
         val typeVariableR = TypeVariableName("R", rxhttpKClass.parameterizedBy("P", "R")) //泛型R
         return elementMap.mapNotNull { entry ->
@@ -61,17 +65,20 @@ class ConverterVisitor(
     }
 }
 
+// 校验转换器属性的类型和可见性。
 @Throws(NoSuchElementException::class)
 private fun KSPropertyDeclaration.checkConverterProperty(resolver: Resolver) {
     val variableName = simpleName.asString()
 
     val className = "rxhttp.wrapper.callback.IConverter"
+    // 确认属性类型符合注解约定。
     if (!type.resolve().instanceOf(className, resolver)) {
         throw NoSuchElementException("The variable '$variableName' must be IConverter")
     }
 
     var curParent = parent
     while (curParent is KSClassDeclaration) {
+        // 外层类型必须对生成代码可见。
         if (!curParent.isPublic()) {
             val msg = "The class '${curParent.qualifiedName?.asString()}' must be public"
             throw NoSuchElementException(msg)
@@ -79,14 +86,17 @@ private fun KSPropertyDeclaration.checkConverterProperty(resolver: Resolver) {
         curParent = curParent.parent
     }
 
+    // 生成代码不能访问非公开声明。
     if (!isPublic()) {
         throw NoSuchElementException("The variable '$variableName' must be public")
     }
 
+    // Java属性必须支持静态访问。
     if (isJava() && Modifier.JAVA_STATIC !in modifiers) {
         throw NoSuchElementException("The variable '$variableName' must be static")
     }
 
+    // Kotlin属性按对象声明规则检查。
     if (isKotlin()) {
         val parent = parent
         //在kt文件里，说明是顶级变量，属于合法，直接返回
@@ -94,6 +104,7 @@ private fun KSPropertyDeclaration.checkConverterProperty(resolver: Resolver) {
         //在伴生对象里面，是合法的，直接返回
         if ((parent as? KSClassDeclaration)?.isCompanionObject == true) return
 
+        // 限制属性所属的对象作用域。
         if ((parent as? KSClassDeclaration)?.classKind != ClassKind.OBJECT) {
             //必需要声明在object对象里
             throw NoSuchElementException("The variable '$variableName' must be declared in the object")

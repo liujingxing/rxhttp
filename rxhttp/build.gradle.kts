@@ -29,6 +29,7 @@ dependencies {
     api(libs.gson)
     api(libs.kotlinx.coroutines.android)
     testImplementation(libs.junit)
+    testImplementation(libs.mockwebserver)
 }
 
 val jdkVersion = providers.gradleProperty("jdk_version").get()

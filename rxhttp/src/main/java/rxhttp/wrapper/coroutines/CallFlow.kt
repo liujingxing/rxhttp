@@ -29,11 +29,13 @@ class CallFlow<T>(
     private val parser: Parser<T>
 ) : AbstractFlow<T>() {
 
+    // 在收集期间转发异步回调。
     override suspend fun collectSafely(collector: FlowCollector<T>) {
         val await = callFactory.toAwait(parser)
         collector.emit(await.await())
     }
 
+    // 以流形式返回带元数据的响应。
     fun toFlowOkResponse(): CallFlow<OkResponse<T?>> =
         CallFlow(callFactory, OkResponseParser(parser))
 
@@ -46,17 +48,22 @@ class CallFlow<T>(
     fun onProgress(capacity: Int = 2, minPeriod: Int = 500, progress: suspend (Progress<T>) -> Unit): Flow<T> =
         toFlowProgress(capacity, minPeriod)
             .mapNotNull {
+                // 区分传输进度和最终解析结果。
                 if (it.result == null) progress(it)
                 it.result
             }
 
+    // 将进度事件和最终结果分发给调用方。
     fun toFlowProgress(capacity: Int = 2, minPeriod: Int = 500): Flow<Progress<T>> {
+        // 限制进度缓冲和回调频率，避免进度事件无限堆积。
         require(capacity in 2..100) { "capacity must be in [2..100], but it was $capacity" }
         require(minPeriod > 0) { "minPeriod must be between 0 and Int.MAX_VALUE, but it was $minPeriod" }
         var streamParser: Parser<*> = parser
+        // 逐层剥离响应包装，定位实际读取下载流的解析器。
         while (streamParser is OkResponseParser<*>) {
             streamParser = streamParser.parser
         }
+        // 非下载解析器需要可上传的请求体。
         if (streamParser !is StreamParser && callFactory !is BodyParamFactory) {
             throw UnsupportedOperationException("parser is " + streamParser.javaClass.name + ", callFactory is " + callFactory.javaClass.name)
         }
@@ -64,8 +71,10 @@ class CallFlow<T>(
             val progressCallback = ProgressCallback { currentSize, totalSize, speed ->
                 trySend(Progress<T>(currentSize, totalSize, speed))
             }
+            // 下载进度由流解析器提供。
             if (streamParser is StreamParser) {
                 streamParser.setProgressCallback(minPeriod, progressCallback)
+            // 上传进度由请求体提供。
             } else if (callFactory is BodyParamFactory) {
                 callFactory.param.setProgressCallback(minPeriod, progressCallback)
             }

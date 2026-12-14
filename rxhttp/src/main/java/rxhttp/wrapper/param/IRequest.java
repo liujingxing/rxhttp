@@ -44,6 +44,7 @@ public interface IRequest {
         return getRequestBody();
     }
 
+    // 获取待发送的请求体。
     RequestBody getRequestBody();
 
     /**

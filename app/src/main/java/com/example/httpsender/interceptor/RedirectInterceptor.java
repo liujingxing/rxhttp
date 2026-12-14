@@ -14,11 +14,13 @@ import okhttp3.Response;
  */
 public class RedirectInterceptor implements Interceptor {
 
+    // 处理重定向响应并转发后续请求。
     @Override
     public Response intercept(Chain chain) throws IOException {
         okhttp3.Request request = chain.request();
         Response response = chain.proceed(request);
         int code = response.code();
+        // 对永久重定向处理新的目标地址。
         if (code == 308) {
             //获取重定向的地址
             String location = response.headers().get("Location");

@@ -48,6 +48,7 @@ class BaseRxHttpGenerator(
 
         val methodList = ArrayList<MethodSpec>() //方法集合
 
+        // 启用 RxJava 后才引入响应式 API。
         if (isDependenceRxJava()) {
             MethodSpec.methodBuilder("toObservable")
                 .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
@@ -117,6 +118,7 @@ class BaseRxHttpGenerator(
                 .build()
                 .apply { methodList.add(this) }
 
+            // 仅为Android生成平台相关接口。
             if (isAndroidPlatform) {
                 val context = ClassName.get("android.content", "Context")
                 val uri = ClassName.get("android.net", "Uri")
@@ -244,6 +246,7 @@ class BaseRxHttpGenerator(
             """.trimIndent()
             )
 
+        // 启用 RxJava 后才引入响应式 API。
         if (isDependenceRxJava()) {
             val codeBlock = CodeBlock.of(
                 $$"""

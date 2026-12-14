@@ -16,12 +16,14 @@ import rxhttp.wrapper.entity.DownloadOffSize;
  * Time: 21:41
  */
 public class RangeInterceptor implements Interceptor {
+    // 按下载目标的现有长度配置续传范围。
     @NotNull
     @Override
     public Response intercept(@NotNull Chain chain) throws IOException {
         Request request = chain.request();
         OutputStreamFactory<?> osFactory = request.tag(OutputStreamFactory.class);
         long startIndex;
+        // 获取有效偏移后再设置续传范围。
         if (osFactory != null && (startIndex = osFactory.offsetSize()) >= 0) {
             String rangeHeader = "bytes=" + startIndex + "-";
             request = request.newBuilder()

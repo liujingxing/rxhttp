@@ -11,9 +11,12 @@ public class User {
 
     private String token;
 
+    // 获取共享用户。
     public static User get() {
+        // 首次访问时延迟创建用户实例。
         if (mUser == null) {
             synchronized (User.class) {
+                // 首次访问时延迟创建用户实例。
                 if (mUser == null)
                     mUser = new User();
             }
@@ -21,10 +24,12 @@ public class User {
         return mUser;
     }
 
+    // 读取登录凭证。
     public String getToken() {
         return token;
     }
 
+    // 更新登录凭证。
     public void setToken(String token) {
         this.token = token;
     }

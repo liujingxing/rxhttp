@@ -77,12 +77,14 @@ public class MultiDownloadFragment extends BaseFragment<MultiDownloadFragmentBin
 //        "https://hnzy4.jinhaiwzhs.com:65/20210625/mndoRF1O/2000kb/hls/iz5kx1X1.ts",
     };
 
+    // 指定 MultiDownload 示例的绑定布局。
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.multi_download_fragment);
     }
 
+    // 在视图就绪后配置页面交互。
     @Override
     public void onViewCreated(@NotNull MultiDownloadFragmentBinding binding, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(binding, savedInstanceState);
@@ -105,6 +107,7 @@ public class MultiDownloadFragment extends BaseFragment<MultiDownloadFragmentBin
 
         MultiTaskDownloader.getLiveTask().observe(getViewLifecycleOwner(), task -> {
             int index = MultiTaskDownloader.getAllTask().indexOf(task);
+            // 找到目标后再更新对应位置。
             if (index != -1) {
                 //任务有更新，刷新单个item
                 multiAdapter.notifyItemChanged(index);
@@ -112,30 +115,39 @@ public class MultiDownloadFragment extends BaseFragment<MultiDownloadFragmentBin
         });
     }
 
+    // 将点击事件分发给对应请求示例。
     @Override
     public void onClick(View v) {
         int id = v.getId();
+        // 批量启动下载。
         if (id == R.id.start_all) {
             MultiTaskDownloader.startAllDownloadTask();
+        // 批量取消下载。
         } else if (id == R.id.cancel_all) {
             MultiTaskDownloader.cancelAllTask();
         }
     }
 
+    // 处理选中行的下载操作。
     @Override
     public void onItemClick(View view, DownloadTask task, int position) {
+        // 由暂停按钮切换任务状态。
         if (view.getId() == R.id.bt_pause) {
             int curState = task.getState();  //任务当前状态
+            // 可启动或重试的任务进入调度队列。
             if (curState == MultiTaskDownloader.IDLE         //未开始->开始下载
                 || curState == MultiTaskDownloader.PAUSED    //暂停下载->继续下载
                 || curState == MultiTaskDownloader.CANCEL    //已取消->重新开始下载
                 || curState == MultiTaskDownloader.FAIL      //下载失败->重新下载
             ) {
                 MultiTaskDownloader.download(task);
+            // 未开始的任务只需移出队列。
             } else if (curState == MultiTaskDownloader.WAITING) {       //等待中->取消下载
                 MultiTaskDownloader.removeWaitTask(task);
+            // 正在传输时暂停请求。
             } else if (curState == MultiTaskDownloader.DOWNLOADING) {   //下载中->暂停下载
                 MultiTaskDownloader.pauseTask(task);
+            // 已完成的任务无需重复下载。
             } else if (curState == MultiTaskDownloader.COMPLETED) {   //任务已完成
                 Tip.show("该任务已完成");
             }

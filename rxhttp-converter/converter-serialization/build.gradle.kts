@@ -10,6 +10,13 @@ dependencies {
     compileOnly(projects.rxhttp)
     compileOnly(libs.okhttp)
     api(libs.kotlinx.serialization.json)
+
+    testImplementation(libs.junit)
+}
+
+// 测试需要 RxHttp 和 OkHttp，发布时仍由使用方提供。
+configurations.testImplementation {
+    extendsFrom(configurations.compileOnly.get())
 }
 
 val jdkVersion = providers.gradleProperty("jdk_version").get()

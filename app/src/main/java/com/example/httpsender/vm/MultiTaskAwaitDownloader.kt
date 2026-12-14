@@ -43,22 +43,27 @@ object MultiTaskAwaitDownloader {
     //记录每个文件的总大小，key为文件url
     private val lengthMap = HashMap<String, Long>()
 
+    // 添加任务并恢复本地进度。
     @JvmStatic
     fun addTasks(tasks: ArrayList<DownloadTask>) {
         val allTaskList = allTask
         tasks.forEach {
+            // 避免同一任务重复入队。
             if (!allTaskList.contains(it)) {
                 val md5Key = it.url.encodeUtf8().md5().hex()
                 val length = Preferences.getValue(md5Key, -1L)
+                // 有已知长度才能恢复下载进度。
                 if (length != -1L) {
                     it.totalSize = length
                     it.currentSize = File(it.localPath).length()
                     it.progress = it.currentSize * 1.0f / it.totalSize
                     lengthMap[it.url] = length
 
+                    // 本地已有内容时恢复任务状态。
                     if (it.currentSize > 0) {
                         it.state = PAUSED
                     }
+                    // 根据字节数区分完成和暂停。
                     if (it.totalSize == it.currentSize) {
                         //如果当前size等于总size，则任务文件下载完成，注意: 这个判断不是100%准确，最好能对文件做md5校验
                         it.state = COMPLETED
@@ -74,14 +79,17 @@ object MultiTaskAwaitDownloader {
     fun startAllDownloadTask() {
         val allTaskList = allTask
         allTaskList.forEach {
+            // 略过已完成及正在执行的任务。
             if (it.state != COMPLETED && it.state != DOWNLOADING) {
                 download(it)
             }
         }
     }
 
+    // 按并发限制调度单个下载。
     @JvmStatic
     fun download(task: DownloadTask) {
+        // 并发已满时放入等待队列。
         if (downloadingTask.size >= MAX_TASK_COUNT) {
             //超过最大下载数，添加进等待队列
             task.state = WAITING
@@ -128,6 +136,7 @@ object MultiTaskAwaitDownloader {
     }
 
 
+    // 持久化文件总长度。
     private fun saveTotalSize(map: HashMap<String, Long>) {
         val editor = Preferences.getEditor()
         for ((key, value) in map) {
@@ -176,6 +185,7 @@ object MultiTaskAwaitDownloader {
         updateTask(task)
     }
 
+    // 检查是否仍有执行中的任务。
     @JvmStatic
     fun haveTaskExecuting(): Boolean {
         return waitTask.size > 0 || downloadingTask.size > 0

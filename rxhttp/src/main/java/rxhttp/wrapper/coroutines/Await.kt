@@ -7,6 +7,7 @@ package rxhttp.wrapper.coroutines
  */
 interface Await<T> {
 
+    // 挂起等待请求或上游结果。
     suspend fun await(): T
 }
 

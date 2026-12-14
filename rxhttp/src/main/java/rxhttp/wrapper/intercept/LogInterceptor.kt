@@ -17,6 +17,7 @@ import rxhttp.wrapper.utils.LogUtil
  */
 class LogInterceptor(private val okClient: OkHttpClient) : Interceptor {
 
+    // 在调用前后记录请求及响应。
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         // Prints the request start log

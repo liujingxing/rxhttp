@@ -10,11 +10,13 @@ import rxhttp.wrapper.param.AbstractBodyParam
  */
 interface CallFactory {
 
+    // 为当前请求创建独立调用。
     fun newCall(): Call
 }
 
 interface ITag {
 
+    // 设置或读取请求关联的标签。
     fun <T> tag(type: Class<in T>, tag: T): CallFactory
 }
 

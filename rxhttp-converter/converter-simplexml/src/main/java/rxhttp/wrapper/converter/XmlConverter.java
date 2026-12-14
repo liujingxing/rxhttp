@@ -28,53 +28,65 @@ public class XmlConverter implements IConverter {
     private final boolean strict;
     private final MediaType contentType;
 
+    // 保存XML序列化器。
     private XmlConverter(Serializer serializer, boolean strict, MediaType contentType) {
         this.serializer = serializer;
         this.strict = strict;
         this.contentType = contentType;
     }
 
+    // 使用指定配置创建转换器。
     public static XmlConverter create() {
         return create(new Persister());
     }
 
+    // 使用指定配置创建转换器。
     public static XmlConverter create(Serializer serializer) {
         return create(serializer, MEDIA_TYPE);
     }
 
+    // 使用指定配置创建转换器。
     public static XmlConverter create(Serializer serializer, MediaType contentType) {
         return new XmlConverter(serializer, true, contentType);
     }
 
+    // 创建容忍未知字段的XML转换器。
     public static XmlConverter createNonStrict() {
         return createNonStrict(new Persister());
     }
 
+    // 创建容忍未知字段的XML转换器。
     public static XmlConverter createNonStrict(Serializer serializer) {
         return createNonStrict(serializer, MEDIA_TYPE);
     }
 
     // Guarding public API nullability.
     public static XmlConverter createNonStrict(Serializer serializer, MediaType contentType) {
+        // 创建转换器前检查序列化器。
         if (serializer == null) throw new NullPointerException("serializer == null");
         return new XmlConverter(serializer, false, contentType);
     }
 
+    // 按目标类型解析响应正文。
     @NotNull
     @SuppressWarnings("unchecked")
     @Override
     public <T> T convert(@NotNull ResponseBody body, @NotNull Type type, boolean needDecodeResult) throws IOException {
         try {
+            // 消息解析需要具体的类对象。
             if (!(type instanceof Class<?>)) {
                 throw new IllegalArgumentException("type must be a Class, but it was " + type);
             }
             Class<T> cls = (Class<T>) type;
             T read;
+            // 解码或读取字符串时先获取完整文本。
             if (needDecodeResult || type == String.class) {
                 String result = body.string();
+                // 按请求约定先解码响应。
                 if (needDecodeResult) {
                     result = RxHttpPlugins.onResultDecoder(result);
                 }
+                // 字符串目标直接使用响应文本。
                 if (type == String.class) {
                     return (T) result;
                 }
@@ -82,6 +94,7 @@ public class XmlConverter implements IConverter {
             } else {
                 read = serializer.read(cls, body.charStream(), strict);
             }
+            // 空文档无法构造目标对象。
             if (read == null) {
                 throw new IllegalStateException("XmlConverter Could not deserialize body as " + cls);
             }
@@ -95,6 +108,7 @@ public class XmlConverter implements IConverter {
         }
     }
 
+    // 将业务值序列化为请求体。
     @SuppressWarnings("deprecation")
     @Override
     public <T> RequestBody convert(T value) throws IOException {

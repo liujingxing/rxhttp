@@ -9,6 +9,7 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.CLASS)
 public @interface Converter {
 
+    // 读取注解配置的名称。
     String name() default "";
 
     //通过该方法将生成RxXxxHttp类，通过该类发请求，将默认使用指定的IConverter对象

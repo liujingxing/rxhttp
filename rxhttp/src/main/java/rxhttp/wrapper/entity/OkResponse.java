@@ -18,6 +18,7 @@ public final class OkResponse<T> {
     private final @Nullable T body;
     private final @Nullable ResponseBody errorBody;
 
+    // 保存原始响应与解析结果。
     private OkResponse(
         okhttp3.Response rawResponse, @Nullable T body, @Nullable ResponseBody errorBody) {
         this.rawResponse = rawResponse;
@@ -31,6 +32,7 @@ public final class OkResponse<T> {
      */
     public static <T> OkResponse<T> success(@Nullable T body, okhttp3.Response rawResponse) {
         Objects.requireNonNull(rawResponse, "rawResponse == null");
+        // 失败响应不能构造成功结果。
         if (!rawResponse.isSuccessful()) {
             throw new IllegalArgumentException("rawResponse must be successful response");
         }
@@ -43,6 +45,7 @@ public final class OkResponse<T> {
     public static <T> OkResponse<T> error(ResponseBody body, okhttp3.Response rawResponse) {
         Objects.requireNonNull(body, "body == null");
         Objects.requireNonNull(rawResponse, "rawResponse == null");
+        // 成功响应不能构造失败结果。
         if (rawResponse.isSuccessful()) {
             throw new IllegalArgumentException("rawResponse should not be successful response");
         }
@@ -100,6 +103,7 @@ public final class OkResponse<T> {
         return errorBody;
     }
 
+    // 生成供诊断使用的文本表示。
     @Override
     public String toString() {
         return rawResponse.toString();

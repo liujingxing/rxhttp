@@ -33,25 +33,31 @@ class RxHttpWrapper(private val logger: Messager) {
 
     private val elementMap = LinkedHashMap<String, TypeElement>()
 
+    // 校验并收集RxHttpWrapper声明供后续生成。
     fun add(typeElement: TypeElement) {
         val annotation = typeElement.getAnnotation(Param::class.java)
         val name: String = annotation.methodName
         elementMap[name] = typeElement
     }
 
+    // 将客户端绑定到包装类。
     fun addOkClient(variableElement: VariableElement) {
         val okClient = variableElement.getAnnotation(OkClient::class.java)
+        // 未指定包装类时跳过客户端绑定。
         if (okClient.className.isEmpty()) return
         var wrapper = classMap[okClient.className]
+        // 首次遇到包装类时初始化配置。
         if (wrapper == null) {
             wrapper = Wrapper()
             classMap[okClient.className] = wrapper
         }
+        // 禁止重复绑定客户端。
         if (wrapper.okClientName != null) {
             val msg = "@OkClient annotation className cannot be the same"
             logger.error(msg, variableElement)
         }
         var name = okClient.name
+        // 注解未指定名称时从声明名推导生成入口。
         if (name.isBlank()) {
             name = variableElement.simpleName.toString().firstLetterUpperCase()
         }
@@ -59,44 +65,55 @@ class RxHttpWrapper(private val logger: Messager) {
     }
 
 
+    // 将转换器绑定到包装类。
     fun addConverter(variableElement: VariableElement) {
         val converter = variableElement.getAnnotation(Converter::class.java)
+        // 未指定包装类时跳过转换器绑定。
         if (converter.className.isEmpty()) return
         var wrapper = classMap[converter.className]
+        // 首次遇到包装类时初始化配置。
         if (wrapper == null) {
             wrapper = Wrapper()
             classMap[converter.className] = wrapper
         }
+        // 禁止重复绑定转换器。
         if (wrapper.converterName != null) {
             val msg = "@Converter annotation className cannot be the same"
             logger.error(msg, variableElement)
         }
         var name = converter.name
+        // 注解未指定名称时从声明名推导生成入口。
         if (name.isBlank()) {
             name = variableElement.simpleName.toString().firstLetterUpperCase()
         }
         wrapper.converterName = name
     }
 
+    // 将域名绑定到包装类。
     fun addDomain(variableElement: VariableElement) {
         val domain = variableElement.getAnnotation(Domain::class.java)
+        // 未指定包装类时跳过域名绑定。
         if (domain.className.isEmpty()) return
         var wrapper = classMap[domain.className]
+        // 首次遇到包装类时初始化配置。
         if (wrapper == null) {
             wrapper = Wrapper()
             classMap[domain.className] = wrapper
         }
+        // 禁止重复绑定域名。
         if (wrapper.domainName != null) {
             val msg = "@Domain annotation className cannot be the same"
             logger.error(msg, variableElement)
         }
         var name = domain.name
+        // 注解未指定名称时从声明名推导生成入口。
         if (name.isBlank()) {
             name = variableElement.simpleName.toString().firstLetterUpperCase()
         }
         wrapper.domainName = name
     }
 
+    // 合并客户端、转换器和域名生成包装入口。
     fun generateRxWrapper(filer: Filer) {
         val requestFunList = generateRequestFunList()
         val typeVariableR = TypeVariableName.get("R", rxhttpClass)     //泛型R
@@ -146,6 +163,7 @@ class RxHttpWrapper(private val logger: Messager) {
     }
 
 
+    // 为请求类型生成工厂方法列表。
     private fun generateRequestFunList(): ArrayList<MethodSpec> {
         val arrayObject = ArrayTypeName.of(TypeName.OBJECT)
         val methodList = ArrayList<MethodSpec>() //方法集合
@@ -186,6 +204,7 @@ class RxHttpWrapper(private val logger: Messager) {
             }
 
             val rxHttpParamName = rxhttpClass.peerClass("RxHttp${typeElement.simpleName}")
+            // 有自定义包装类型时补充对应入口。
             val methodReturnType = if (rxHttpTypeNames.isNotEmpty()) {
                 rxHttpParamName.parameterizedBy(*rxHttpTypeNames.toTypedArray())
             } else {
@@ -197,6 +216,7 @@ class RxHttpWrapper(private val logger: Messager) {
                 //构造方法参数
                 val parameterSpecs = element.parameters.mapTo(ArrayList()) { ParameterSpec.get(it) }
                 val firstParamIsStringType = parameterSpecs.firstOrNull()?.type == STRING
+                // 为地址模板追加格式化参数。
                 if (firstParamIsStringType) {
                     parameterSpecs.add(ParameterSpec.builder(arrayObject, "formatArgs").build())
                 }
@@ -221,6 +241,7 @@ class RxHttpWrapper(private val logger: Messager) {
     private fun getConstructorFun(typeElement: TypeElement): MutableList<ExecutableElement> {
         val funList = java.util.ArrayList<ExecutableElement>()
         typeElement.enclosedElements.forEach {
+            // 只收集可公开调用的构造函数。
             if (it is ExecutableElement
                 && it.kind == ElementKind.CONSTRUCTOR
                 && it.getModifiers().contains(Modifier.PUBLIC)

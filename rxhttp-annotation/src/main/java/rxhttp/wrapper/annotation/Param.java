@@ -9,5 +9,6 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.CLASS)
 public @interface Param {
 
+    // 指定生成的请求方法名。
     String methodName();
 }

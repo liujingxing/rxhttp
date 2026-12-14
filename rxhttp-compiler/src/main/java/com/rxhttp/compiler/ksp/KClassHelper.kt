@@ -15,8 +15,11 @@ class KClassHelper(
     private val isAndroidPlatform: Boolean
 ) {
 
+    // 判断当前运行环境是否为Android。
+    // 仅为Android生成平台相关接口。
     private fun isAndroid(s: String) = if (isAndroidPlatform) s else ""
 
+    // 生成静态调用入口。
     fun generatorStaticClass(codeGenerator: CodeGenerator) {
         generatorRxHttpAbstractBodyParam(codeGenerator)
         generatorRxHttpBodyParam(codeGenerator)
@@ -26,6 +29,7 @@ class KClassHelper(
         generatorRxHttpJsonArrayParam(codeGenerator)
     }
 
+    // 生成带请求体的通用参数包装类。
     private fun generatorRxHttpAbstractBodyParam(codeGenerator: CodeGenerator) {
         generatorClass(
             codeGenerator, "RxHttpAbstractBodyParam", """
@@ -51,6 +55,7 @@ class KClassHelper(
         )
     }
 
+    // 生成无请求体的参数包装类。
     private fun generatorRxHttpNoBodyParam(codeGenerator: CodeGenerator) {
         generatorClass(
             codeGenerator, "RxHttpNoBodyParam", """
@@ -84,6 +89,7 @@ class KClassHelper(
     }
 
 
+    // 生成原始请求体的参数包装类。
     private fun generatorRxHttpBodyParam(codeGenerator: CodeGenerator) {
         generatorClass(
             codeGenerator, "RxHttpBodyParam", """
@@ -146,6 +152,7 @@ class KClassHelper(
         )
     }
 
+    // 生成表单请求包装类。
     private fun generatorRxHttpFormParam(codeGenerator: CodeGenerator) {
         generatorClass(
             codeGenerator, "RxHttpFormParam", """
@@ -323,6 +330,7 @@ class KClassHelper(
         )
     }
 
+    // 生成JSON对象请求包装类。
     private fun generatorRxHttpJsonParam(codeGenerator: CodeGenerator) {
         generatorClass(
             codeGenerator, "RxHttpJsonParam", """
@@ -370,6 +378,7 @@ class KClassHelper(
         )
     }
 
+    // 生成JSON数组请求包装类。
     private fun generatorRxHttpJsonArrayParam(codeGenerator: CodeGenerator) {
         generatorClass(
             codeGenerator, "RxHttpJsonArrayParam", """
@@ -426,6 +435,7 @@ class KClassHelper(
         )
     }
 
+    // 建立目标类的代码模型。
     private fun generatorClass(codeGenerator: CodeGenerator, className: String, content: String) {
         codeGenerator.createNewFile(
             Dependencies(false, *emptyList<KSFile>().toTypedArray()),

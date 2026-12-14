@@ -28,6 +28,7 @@ import java.util.Locale
  * Time: 20:23
  */
 
+// 创建RxHttp扩展文件的生成模型。
 fun getRxHttpExtensionFileSpec(
     toObservableXxxFunList: List<FunSpec>,
     toAwaitXxxFunList: List<FunSpec>,
@@ -61,6 +62,7 @@ fun getRxHttpExtensionFileSpec(
         .build()
         .apply { fileSpecBuilder.addFunction(this) }
 
+    // 启用 RxJava 后才引入响应式 API。
     if (isDependenceRxJava()) {
         FunSpec.builder("toObservableList")
             .addModifiers(KModifier.INLINE)
@@ -119,12 +121,14 @@ fun FunSpec.generateToFlowXxxFun(): List<FunSpec> {
         .build()
         .apply { funList.add(this) }
 
+    // 传递泛型声明以保留调用方类型。
     if (typeVariables.isNotEmpty()) {
         val capacityParam = ParameterSpec.builder("capacity", INT)
             .defaultValue("2")
             .build()
         val isInLine = KModifier.INLINE in modifiers
         val builder = ParameterSpec.builder("progress", progressSuspendLambdaName)
+        // 内联版本允许在调用处获取具体类型。
         if (isInLine) builder.addModifiers(KModifier.NOINLINE)
         FunSpec.builder("toFlow$parseName")
             .addModifiers(modifiers)
@@ -158,11 +162,13 @@ fun FunSpec.generateToFlowXxxFun(): List<FunSpec> {
     return funList
 }
 
+// 展开构造参数中的运行时类型。
 fun List<ParameterSpec>.flapTypeParameterSpecTypes(
     typeVariableNames: List<TypeVariableName>
 ): List<ParameterSpec> {
     val parameterSpecs = mutableListOf<ParameterSpec>()
     forEachIndexed { index, parameterSpec ->
+        // 将首个类型数组展开为泛型实参。
         if (index == 0 && typeVariableNames.isNotEmpty() &&
             (parameterSpec.isArrayType() || parameterSpec.isVarargType())
         ) {
@@ -177,5 +183,7 @@ fun List<ParameterSpec>.flapTypeParameterSpecTypes(
     return parameterSpecs
 }
 
+// 判断参数是否为数组。
 fun ParameterSpec.isArrayType() = type == K_ARRAY_TYPE
+// 判断参数是否接收可变实参。
 fun ParameterSpec.isVarargType() = isVararg() && type == K_TYPE

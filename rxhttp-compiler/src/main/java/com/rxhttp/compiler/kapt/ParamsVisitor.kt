@@ -27,11 +27,13 @@ class ParamsVisitor(private val logger: Messager) {
 
     private val elementMap = LinkedHashMap<String, TypeElement>()
 
+    // 校验并收集Params声明供后续生成。
     fun add(element: TypeElement, types: Types) {
         try {
             element.checkParamsValidClass(types)
             val annotation = element.getAnnotation(Param::class.java)
             val name = annotation.methodName
+            // 拒绝空名称以保证生成的标识符有效。
             if (name.isBlank()) {
                 val msg = "methodName() in @${Param::class.java.simpleName} for class " +
                         "'${element.qualifiedName}' is null or empty! that's not allowed"
@@ -43,6 +45,7 @@ class ParamsVisitor(private val logger: Messager) {
         }
     }
 
+    // 收集可供调用方使用的方法。
     @Throws(IOException::class)
     fun getMethodList(filer: Filer): List<MethodSpec> {
         val methodList = ArrayList<MethodSpec>()
@@ -52,6 +55,7 @@ class ParamsVisitor(private val logger: Messager) {
             val param = ClassName.get(typeElement)
             val rxHttpName = "RxHttp${typeElement.simpleName}"
             val rxHttpParamName = rxhttpClass.peerClass(rxHttpName)
+            // 有自定义包装类型时补充对应入口。
             val methodReturnType = if (rxHttpTypeNames.isNotEmpty()) {
                 rxHttpParamName.parameterizedBy(*rxHttpTypeNames.toTypedArray())
             } else {
@@ -65,11 +69,13 @@ class ParamsVisitor(private val logger: Messager) {
                 val postfix = "))"
                 val methodBody = parameterSpecs
                     .joinToStringIndexed(", ", prefix, postfix) { index, it ->
+                        // 首个字符串参数可用作地址模板。
                         if (index == 0 && it.type == STRING) {
                             "format(${it.name}, formatArgs)"
                         } else it.name
                     }
                 val firstParamIsStringType = parameterSpecs.firstOrNull()?.type == STRING
+                // 为地址模板追加格式化参数。
                 if (firstParamIsStringType) {
                     val arrayAny = ArrayTypeName.of(TypeName.OBJECT)
                     parameterSpecs.add(ParameterSpec.builder(arrayAny, "formatArgs").build())
@@ -86,6 +92,7 @@ class ParamsVisitor(private val logger: Messager) {
             }
             val superclass = typeElement.superclass
             var prefix = "((${typeElement.simpleName})param)."
+            // 根据参数父类选择请求包装类型。
             val rxHttpParam = when (superclass.toString()) {
                 "rxhttp.wrapper.param.BodyParam" -> rxhttpClass.peerClass("RxHttpBodyParam")
                 "rxhttp.wrapper.param.FormParam" -> rxhttpClass.peerClass("RxHttpFormParam")
@@ -94,6 +101,7 @@ class ParamsVisitor(private val logger: Messager) {
                 "rxhttp.wrapper.param.NoBodyParam" -> rxhttpClass.peerClass("RxHttpNoBodyParam")
                 else -> {
                     val typeName = TypeName.get(superclass)
+                    // 保留请求体基类的泛型关系。
                     if ((typeName as? ParameterizedTypeName)?.rawType?.toString() == "rxhttp.wrapper.param.AbstractBodyParam") {
                         prefix = "param."
                         rxhttpClass.peerClass("RxHttpAbstractBodyParam")
@@ -111,12 +119,14 @@ class ParamsVisitor(private val logger: Messager) {
                 .build()
                 .apply { rxHttpPostCustomMethod.add(this) }
             for (enclosedElement in typeElement.enclosedElements) {
+                // 跳过非公开方法和已覆盖的接口。
                 if (enclosedElement !is ExecutableElement
                     || enclosedElement.getKind() != ElementKind.METHOD //过滤非方法，
                     || !enclosedElement.getModifiers().contains(Modifier.PUBLIC) //过滤非public修饰符
                     || enclosedElement.getAnnotation(Override::class.java) != null //过滤重写的方法
                 ) continue
                 val returnType = TypeName.get(enclosedElement.returnType).let {
+                    // 保留链式调用的返回类型。
                     if (it == param) rxHttpParamName else it
                 }
 
@@ -140,6 +150,7 @@ class ParamsVisitor(private val logger: Messager) {
                     .addExceptions(throwTypeNames)
                     .addParameters(parameterSpecs)
                     .varargs(enclosedElement.isVarArgs)
+                // 根据返回类型决定是否保留链式调用。
                 when {
                     returnType === rxHttpParamName -> {
                         method.addStatement(prefix + methodBody, param)
@@ -176,19 +187,23 @@ class ParamsVisitor(private val logger: Messager) {
     }
 }
 
+// 校验自定义参数类及其继承关系。
 @Throws(NoSuchElementException::class)
 private fun TypeElement.checkParamsValidClass(types: Types) {
     val paramSimpleName = Param::class.java.simpleName
     val elementQualifiedName = qualifiedName.toString()
+    // 生成代码只能引用公开成员。
     if (!modifiers.contains(Modifier.PUBLIC)) {
         throw NoSuchElementException("The class '$elementQualifiedName' must be public")
     }
+    // 抽象类无法直接实例化。
     if (modifiers.contains(Modifier.ABSTRACT)) {
         val msg =
             "The class '$elementQualifiedName' is abstract. You can't annotate abstract classes with @$paramSimpleName"
         throw NoSuchElementException(msg)
     }
     val className = "rxhttp.wrapper.param.Param"
+    // 确认声明继承约定的基类。
     if (!instanceOf(className, types)) {
         val msg =
             "The class '$elementQualifiedName' annotated with @$paramSimpleName must inherit from $className"

@@ -37,6 +37,7 @@ class KspProcessor(private val env: SymbolProcessorEnvironment) : SymbolProcesso
     private var processed: Boolean = false
     private var androidPlatform = true
 
+    // 收集本轮注解并生成对应的调用入口。
     @KspExperimental
     override fun process(resolver: Resolver): List<KSAnnotated> {
         val logger = env.logger
@@ -45,6 +46,7 @@ class KspProcessor(private val env: SymbolProcessorEnvironment) : SymbolProcesso
         isKps2 = env.kspVersion.toString().versionCompare("2.0.0") >= 0
 
         val debug = options[rxhttp_debug].toBoolean()
+        // 调试模式下输出处理信息。
         if (debug) {
             logger.warn(
                 "LJX process getAllFiles.size=${resolver.getAllFiles().toList().size} " +
@@ -52,6 +54,7 @@ class KspProcessor(private val env: SymbolProcessorEnvironment) : SymbolProcesso
             )
         }
         androidPlatform = (options[rxhttp_android_platform] ?: "true").toBoolean()
+        // 每轮编译只生成一次代码。
         if (processed) return emptyList()
         processed = true
 
@@ -61,6 +64,7 @@ class KspProcessor(private val env: SymbolProcessorEnvironment) : SymbolProcesso
         ClassHelper().generatorStaticClass(codeGenerator)
         KClassHelper(androidPlatform).generatorStaticClass(codeGenerator)
 
+        // 没有源文件时跳过生成。
         if (resolver.getAllFiles().toList().isEmpty()) {
             return emptyList()
         }
@@ -69,6 +73,7 @@ class KspProcessor(private val env: SymbolProcessorEnvironment) : SymbolProcesso
 
         val domainVisitor = DomainVisitor(resolver, logger)
         resolver.getSymbolsWithAnnotation(Domain::class.java.name).forEach {
+            // 从属性声明中读取注解配置。
             if (it is KSPropertyDeclaration) {
                 it.accept(domainVisitor, Unit)
                 rxHttpWrapper.addDomain(it)
@@ -77,6 +82,7 @@ class KspProcessor(private val env: SymbolProcessorEnvironment) : SymbolProcesso
 
         val defaultDomainVisitor = DefaultDomainVisitor(resolver, logger)
         resolver.getSymbolsWithAnnotation(DefaultDomain::class.java.name).forEach {
+            // 从属性声明中读取注解配置。
             if (it is KSPropertyDeclaration) {
                 it.accept(defaultDomainVisitor, Unit)
             }
@@ -84,6 +90,7 @@ class KspProcessor(private val env: SymbolProcessorEnvironment) : SymbolProcesso
 
         val okClientVisitor = OkClientVisitor(resolver, logger)
         resolver.getSymbolsWithAnnotation(OkClient::class.java.name).forEach {
+            // 从属性声明中读取注解配置。
             if (it is KSPropertyDeclaration) {
                 it.accept(okClientVisitor, Unit)
                 rxHttpWrapper.addOkClient(it)
@@ -92,6 +99,7 @@ class KspProcessor(private val env: SymbolProcessorEnvironment) : SymbolProcesso
 
         val converterVisitor = ConverterVisitor(resolver, logger)
         resolver.getSymbolsWithAnnotation(Converter::class.java.name).forEach {
+            // 从属性声明中读取注解配置。
             if (it is KSPropertyDeclaration) {
                 it.accept(converterVisitor, Unit)
                 rxHttpWrapper.addConverter(it)
@@ -100,6 +108,7 @@ class KspProcessor(private val env: SymbolProcessorEnvironment) : SymbolProcesso
 
         val parserVisitor = ParserVisitor(resolver, logger)
         resolver.getSymbolsWithAnnotation(Parser::class.java.name).forEach {
+            // 仅从类声明收集自定义解析器。
             if (it is KSClassDeclaration) {
                 it.accept(parserVisitor, Unit)
             }
@@ -107,6 +116,7 @@ class KspProcessor(private val env: SymbolProcessorEnvironment) : SymbolProcesso
 
         val paramsVisitor = ParamsVisitor(logger, resolver)
         resolver.getSymbolsWithAnnotation(Param::class.java.name).forEach {
+            // 仅从类声明收集自定义请求参数。
             if (it is KSClassDeclaration) {
                 it.accept(paramsVisitor, Unit)
                 rxHttpWrapper.add(it)
@@ -133,5 +143,6 @@ class KspProcessor(private val env: SymbolProcessorEnvironment) : SymbolProcesso
 }
 
 class KspProvider : SymbolProcessorProvider {
+    // 为当前符号处理环境创建处理器。
     override fun create(environment: SymbolProcessorEnvironment) = KspProcessor(environment)
 }

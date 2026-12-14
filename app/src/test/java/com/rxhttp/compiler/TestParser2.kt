@@ -1,9 +1,7 @@
 package com.rxhttp.compiler
 
 import com.example.httpsender.entity.Response
-import com.example.httpsender.entity.User
 import rxhttp.wrapper.annotation.Parser
-import rxhttp.wrapper.callback.Consumer
 import java.lang.reflect.Type
 
 /**
@@ -15,18 +13,14 @@ import java.lang.reflect.Type
 class TestParser2<A, B, C>: TestParser1<A, Response<B?>?, C>,
     rxhttp.wrapper.parse.Parser<Response<B?>?> {
 
+    // 保留无参构造入口，供处理器识别默认构造方式。
     protected constructor() : super()
 
+    // 处理器只读取三个类型参数的签名，测试桩无需保存实参。
     constructor(typeT: Type, typeF: Type, typeS: Type)
 
+    // 仅供编译期推导返回类型，测试桩不执行真实解析。
     override fun onParse(response: okhttp3.Response): Response<B?> {
         TODO("Not yet implemented")
-//        return null
-//        return super.onParse(response)
     }
-
-//    override fun accept(t: User) {
-//        TODO("Not yet implemented")
-//    }
-
 }

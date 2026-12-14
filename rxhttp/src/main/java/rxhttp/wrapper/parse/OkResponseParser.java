@@ -19,10 +19,12 @@ public class OkResponseParser<T> implements Parser<OkResponse<T>> {
 
     public final Parser<T> parser;
 
+    // 保留内部解析器以便同时返回响应元数据。
     public OkResponseParser(Parser<T> parser) {
         this.parser = parser;
     }
 
+    // 将HTTP响应解析为目标类型。
     @Override
     public OkResponse<T> onParse(@NotNull Response response) throws IOException {
         ResponseBody rawBody = response.body();
@@ -35,6 +37,7 @@ public class OkResponseParser<T> implements Parser<OkResponse<T>> {
                 .build();
 
 
+        // 非成功状态保留错误正文。
         if (!emptyResponse.isSuccessful()) {
             try {
                 // Buffer the entire body to avoid future I/O.
@@ -45,6 +48,7 @@ public class OkResponseParser<T> implements Parser<OkResponse<T>> {
             }
         }
         int code = emptyResponse.code();
+        // 无内容响应不交给正文解析器。
         if (code == 204 || code == 205) {
             rawBody.close();
             return OkResponse.success(null, emptyResponse);

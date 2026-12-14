@@ -14,8 +14,11 @@ import javax.annotation.processing.Filer
  */
 class ClassHelper(private val isAndroidPlatform: Boolean) {
 
+    // 判断当前运行环境是否为Android。
+    // 仅为Android生成平台相关接口。
     private fun isAndroid(s: String) = if (isAndroidPlatform) s else ""
 
+    // 生成静态调用入口。
     fun generatorStaticClass(filer: Filer) {
         generatorRxHttpAbstractBodyParam(filer)
         generatorRxHttpBodyParam(filer)
@@ -23,6 +26,7 @@ class ClassHelper(private val isAndroidPlatform: Boolean) {
         generatorRxHttpNoBodyParam(filer)
         generatorRxHttpJsonParam(filer)
         generatorRxHttpJsonArrayParam(filer)
+        // 启用 RxJava 后才引入响应式 API。
         if (isDependenceRxJava()) {
             getObservableClass().forEach { (t, u) ->
                 generatorClass(filer,t,u)
@@ -30,6 +34,7 @@ class ClassHelper(private val isAndroidPlatform: Boolean) {
         }
     }
 
+    // 生成带请求体的通用参数包装类。
     private fun generatorRxHttpAbstractBodyParam(filer: Filer) {
         generatorClass(
             filer, "RxHttpAbstractBodyParam", """
@@ -56,6 +61,7 @@ class ClassHelper(private val isAndroidPlatform: Boolean) {
         )
     }
 
+    // 生成无请求体的参数包装类。
     private fun generatorRxHttpNoBodyParam(filer: Filer) {
         generatorClass(filer, "RxHttpNoBodyParam", """
             package $rxHttpPackage;
@@ -103,6 +109,7 @@ class ClassHelper(private val isAndroidPlatform: Boolean) {
         """.trimIndent())
     }
 
+    // 生成原始请求体的参数包装类。
     private fun generatorRxHttpBodyParam(filer: Filer) {
         generatorClass(
             filer, "RxHttpBodyParam", """
@@ -182,6 +189,7 @@ class ClassHelper(private val isAndroidPlatform: Boolean) {
         )
     }
 
+    // 生成表单请求包装类。
     private fun generatorRxHttpFormParam(filer: Filer) {
         generatorClass(filer, "RxHttpFormParam", """
             package $rxHttpPackage;
@@ -459,6 +467,7 @@ class ClassHelper(private val isAndroidPlatform: Boolean) {
         """.trimIndent())
     }
 
+    // 生成JSON对象请求包装类。
     private fun generatorRxHttpJsonParam(filer: Filer) {
         generatorClass(filer, "RxHttpJsonParam", """
             package $rxHttpPackage;
@@ -526,6 +535,7 @@ class ClassHelper(private val isAndroidPlatform: Boolean) {
         """.trimIndent())
     }
 
+    // 生成JSON数组请求包装类。
     private fun generatorRxHttpJsonArrayParam(filer: Filer) {
         generatorClass(filer, "RxHttpJsonArrayParam", """
             package $rxHttpPackage;
@@ -615,6 +625,7 @@ class ClassHelper(private val isAndroidPlatform: Boolean) {
         """.trimIndent())
     }
 
+    // 建立目标类的代码模型。
     private fun generatorClass(filer: Filer, className: String, content: String) {
         try {
             val sourceFile = filer.createSourceFile("$rxHttpPackage.$className")

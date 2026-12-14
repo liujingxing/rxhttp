@@ -18,9 +18,11 @@ class CallAwait<T>(
     private val parser: Parser<T>,
 ) : Await<T> {
 
+    // 等待包含原始响应的解析结果。
     fun toAwaitOkResponse(): CallAwait<OkResponse<T?>> =
         CallAwait(callFactory, OkResponseParser(parser))
 
+    // 挂起等待请求或上游结果。
     override suspend fun await(): T {
         var call: Call? = null
         return try {

@@ -28,34 +28,42 @@ public class ProtoConverter implements IConverter {
     private final ExtensionRegistryLite registry;
     private final MediaType contentType;
 
+    // 保存Protobuf扩展注册表。
     public ProtoConverter() {
         this(null);
     }
 
+    // 保存Protobuf扩展注册表。
     public ProtoConverter(ExtensionRegistryLite registry) {
         this(registry, MediaType.get("application/x-protobuf"));
     }
 
+    // 保存Protobuf扩展注册表。
     public ProtoConverter(ExtensionRegistryLite registry, MediaType contentType) {
         this.registry = registry;
         this.contentType = contentType;
     }
 
+    // 按目标类型解析响应正文。
     @NotNull
     @SuppressWarnings("unchecked")
     @Override
     public <T> T convert(@NotNull ResponseBody body, @NotNull Type type, boolean needDecodeResult) throws IOException {
         try {
+            // 消息解析需要具体的类对象。
             if (!(type instanceof Class<?>)) {
                 throw new IllegalArgumentException("type must be a Class, but it was " + type);
             }
             Class<?> c = (Class<?>) type;
+            // 仅支持Protobuf消息类型。
             if (!MessageLite.class.isAssignableFrom(c)) {
                 throw new IllegalArgumentException("type must be MessageLite.class, but it was " + type);
             }
             Parser<MessageLite> parser = getParser(c);
+            // 未配置扩展时使用默认解析器。
             T t = (T) (registry == null ? parser.parseFrom(body.byteStream())
                 : parser.parseFrom(body.byteStream(), registry));
+            // 空解析结果不能交给调用方。
             if (t == null) {
                 throw new IllegalStateException("ProtoConverter Could not deserialize body as " + type);
             }
@@ -67,15 +75,18 @@ public class ProtoConverter implements IConverter {
         }
     }
 
+    // 将业务值序列化为请求体。
     @SuppressWarnings("deprecation")
     @Override
     public <T> RequestBody convert(T value) throws IOException {
+        // 拒绝非消息对象作为请求体。
         if (!(value instanceof MessageLite)) return null;
         MessageLite messageLite = (MessageLite) value;
         byte[] bytes = messageLite.toByteArray();
         return RequestBody.create(contentType, bytes);
     }
 
+    // 获取消息类型对应的解析器。
     private static Parser<MessageLite> getParser(Class<?> c) {
         Parser<MessageLite> parser;
         try {

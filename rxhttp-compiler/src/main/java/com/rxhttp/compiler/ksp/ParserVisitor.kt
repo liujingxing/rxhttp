@@ -59,6 +59,7 @@ class ParserVisitor(
     val originatingKSFiles: List<KSFile>
         get() = ksClassMap.values.map { it.containingFile!! }
 
+    // 收集自定义类并生成对应调用入口。
     @OptIn(KotlinPoetJavaPoetPreview::class)
     @KspExperimental
     override fun visitClassDeclaration(classDeclaration: KSClassDeclaration, data: Unit) {
@@ -66,6 +67,7 @@ class ParserVisitor(
             classDeclaration.checkParserValidClass(resolver)
             val annotation = classDeclaration.getAnnotationsByType(Parser::class).firstOrNull()
             var name = annotation?.name
+            // 注解未指定名称时从声明名推导生成入口。
             if (name.isNullOrBlank()) {
                 name = classDeclaration.simpleName.toString()
             }
@@ -87,6 +89,7 @@ class ParserVisitor(
         }
     }
 
+    // 生成可公开调用的函数列表。
     @KspExperimental
     fun getFunList(
         codeGenerator: CodeGenerator,
@@ -109,6 +112,7 @@ class ParserVisitor(
     }
 }
 
+// 生成解析器的响应式扩展方法。
 @KspExperimental
 private fun KSClassDeclaration.getToObservableXxxFun(
     parserAlias: String,
@@ -124,6 +128,7 @@ private fun KSClassDeclaration.getToObservableXxxFun(
 
     //遍历构造方法
     for (constructor in getConstructors()) {
+        // 跳过无法接收泛型信息的构造函数。
         if (!constructor.isValid(typeCount)) continue
         val classTypeParams = typeParameters.toTypeParameterResolver()
         val functionTypeParams =
@@ -148,6 +153,7 @@ private fun KSClassDeclaration.getToObservableXxxFun(
 
         //方法体
         val toObservableXxxFunBody =
+            // 单类型变量可直接作为解析结果。
             if (typeCount == 1 && onParserFunReturnType is TypeVariableName) {
                 val paramNames = typeParameterSpecs.toParamNames()
                 CodeBlock.of("return toObservable(%M($paramNames))", wrapCustomParser)
@@ -156,6 +162,7 @@ private fun KSClassDeclaration.getToObservableXxxFun(
                 CodeBlock.of("return toObservable(%T$types($paramNames))", customParser)
             }
 
+        // 启用 RxJava 后才引入响应式 API。
         if (isDependenceRxJava()) {
             //生成toObservableXxx(Type)方法
             FunSpec.builder(funName)
@@ -168,6 +175,7 @@ private fun KSClassDeclaration.getToObservableXxxFun(
                 .apply { funList.add(this) }
         }
 
+        // 单类型变量可直接作为解析结果。
         if (typeCount == 1 && onParserFunReturnType is TypeVariableName) {
             val t = TypeVariableName("T")
             val typeUtil = ClassName("rxhttp.wrapper.utils", "TypeUtil")
@@ -200,6 +208,7 @@ private fun KSClassDeclaration.getToObservableXxxFun(
                 .apply { companionFunList.add(this) }
         }
 
+        // 为泛型解析器补充响应式重载。
         if (typeCount > 0 && isDependenceRxJava()) {
             val paramNames = classParameterSpecs.toParamNames(typeCount)
             val typeOfs = typeVariableNames.getTypeVariableString()
@@ -225,6 +234,7 @@ private fun KSClassDeclaration.getToObservableXxxFun(
              * 2、泛型没有边界(Any类型边界除外)
              * 3、解析器onParse方法返回泛型
              */
+            // 无额外上界时支持单类型包装。
             if (typeCount == 1 && nonAnyBounds.isEmpty() && onParserFunReturnType is TypeVariableName) {
                 val toObservableXxxFunList = funSpec
                     .getToObservableXxxWrapFun(parserAlias, onParserFunReturnType, typeMap)
@@ -254,6 +264,7 @@ private fun FunSpec.getToObservableXxxWrapFun(
 
     val wrapperListClass = arrayListOf<ClassName>()
     typeMap[parserAlias]?.apply { wrapperListClass.addAll(this) }
+    // 避免重复生成列表重载。
     if (LIST !in wrapperListClass) {
         wrapperListClass.add(0, LIST)
     }
@@ -261,6 +272,7 @@ private fun FunSpec.getToObservableXxxWrapFun(
 
         //1、toObservableXxx方法返回值
         val onParserFunReturnWrapperType =
+            // 递归保留返回类型的泛型实参。
             if (onParserFunReturnType is ParameterizedTypeName) { // List<T>, Map<K,V>等包含泛型的类
                 //返回类型有n个泛型，需要对每个泛型再次包装
                 val typeNames = onParserFunReturnType.typeArguments.map { typeArg ->
@@ -281,6 +293,7 @@ private fun FunSpec.getToObservableXxxWrapFun(
         //3、toObservableXxx方法体
         val funBody = CodeBlock.builder()
         val paramNames = parameterSpecs.joinToStringIndexed { index, it ->
+            // 将前几个类型参数与泛型变量对齐。
             if (index < typeCount) {
                 //Class类型参数，需要进行再次包装，最后再取参数名
                 val variableName = "${it.name}$simpleName"
@@ -289,6 +302,7 @@ private fun FunSpec.getToObservableXxxWrapFun(
                     "val $variableName = $simpleName::class.parameterizedBy(${it.name})"
                 funBody.addStatement(expression)
                 variableName
+            // 可变参数转发时使用展开运算符。
             } else if (it.isVararg()) "*${it.name}" else it.name
         }
         funBody.addStatement("return ${funSpec.name}($paramNames)")
@@ -304,12 +318,14 @@ private fun FunSpec.getToObservableXxxWrapFun(
     return funList
 }
 
+// 将运行时类型形参改写为类参数。
 private fun List<ParameterSpec>.typeToClassParameterSpecs(
     typeVariableNames: List<TypeVariableName>
 ): List<ParameterSpec> {
     val typeCount = typeVariableNames.size
     val className = Class::class.asClassName()
     return mapIndexed { index, parameterSpec ->
+        // 将前几个类型参数与泛型变量对齐。
         if (index < typeCount) {
             val classType = className.parameterizedBy(typeVariableNames[index])
             parameterSpec.toBuilder(type = classType).build()
@@ -317,19 +333,24 @@ private fun List<ParameterSpec>.typeToClassParameterSpecs(
     }
 }
 
+// 拼接调用参数并保留展开运算符。
 private fun List<ParameterSpec>.toParamNames(
     originParamsSpecs: List<ParameterSpec>,
     typeCount: Int
 ): String {
     val isArrayType = typeCount > 0 && originParamsSpecs.first().isArrayType()
     val paramNames = StringBuilder()
+    // 用数组承载多个运行时类型。
     if (isArrayType) {
         paramNames.append("arrayOf(")
     }
     forEachIndexed { index, parameterSpec ->
+        // 后续参数之间插入分隔符。
         if (index > 0) paramNames.append(", ")
+        // 转发可变参数时展开数组。
         if (parameterSpec.isVararg()) paramNames.append("*")
         paramNames.append(parameterSpec.name)
+        // 在最后一个类型参数后结束数组。
         if (isArrayType && index == typeCount - 1) {
             paramNames.append(")")
         }
@@ -337,12 +358,16 @@ private fun List<ParameterSpec>.toParamNames(
     return paramNames.toString()
 }
 
+// 拼接调用参数并保留展开运算符。
 private fun List<ParameterSpec>.toParamNames(typeCount: Int): String {
     val paramNames = StringBuilder()
     forEachIndexed { index, parameterSpec ->
+        // 后续参数之间插入分隔符。
         if (index > 0) paramNames.append(", ")
+        // 转发可变参数时展开数组。
         if (parameterSpec.isVararg()) paramNames.append("*")
         paramNames.append(parameterSpec.name)
+        // 将类型参数转换为对应的Class声明。
         if (index < typeCount && parameterSpec.type.isClassType()) {
             paramNames.append(" as Type")
         }
@@ -350,14 +375,18 @@ private fun List<ParameterSpec>.toParamNames(typeCount: Int): String {
     return paramNames.toString()
 }
 
+// 判断是否为Class类型。
 private fun TypeName.isClassType() = toString().startsWith("java.lang.Class")
 
+// 校验解析器声明及其泛型约束。
 @Throws(NoSuchElementException::class)
 private fun KSClassDeclaration.checkParserValidClass(resolver: Resolver) {
     val elementQualifiedName = qualifiedName?.asString()
+    // 生成代码不能访问非公开声明。
     if (!isPublic()) {
         throw NoSuchElementException("The class '$elementQualifiedName' must be public")
     }
+    // 抽象声明不能实例化。
     if (isAbstract()) {
         val msg =
             "The class '$elementQualifiedName' is abstract. You can't annotate abstract classes with @${Parser::class.java.simpleName}"
@@ -365,6 +394,7 @@ private fun KSClassDeclaration.checkParserValidClass(resolver: Resolver) {
     }
 
     val className = "rxhttp.wrapper.parse.Parser"
+    // 校验泛型擦除后的继承关系。
     if (!asStarProjectedType().instanceOf(className, resolver)) {
         val msg =
             "The class '$elementQualifiedName' annotated with @${Parser::class.java.simpleName} must inherit from $className"
@@ -373,13 +403,16 @@ private fun KSClassDeclaration.checkParserValidClass(resolver: Resolver) {
 
     val typeParameterList = typeParameters
     val typeCount = typeParameterList.size
+    // 有泛型时才需要运行时类型。
     if (typeCount > 0) {
         //查找带 java.lang.reflect.Type 参数的构造方法
         val isValid = getConstructors().any { it.isValid(typeCount) }
+        // 没有匹配的构造方法时生成可供修正的签名提示。
         if (!isValid) {
             val funBody = StringBuffer("public ${simpleName.asString()}(")
             for (i in typeParameterList.indices) {
                 funBody.append(K_TYPE.toString())
+                // 最后一项无需追加分隔符。
                 funBody.append(if (i == typeParameterList.lastIndex) ")" else ",")
             }
             val msg =

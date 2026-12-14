@@ -11,6 +11,7 @@ jacksonCore = "2.19.2"
 javapoet = "1.13.0"
 junit = "4.13.2"
 junitVersion = "1.3.0"
+robolectric = "4.16.1"
 espressoCore = "3.7.0"
 kotlinCompileTestingKsp = "1.6.0"
 kotlinpoet = "2.4.0"
@@ -60,6 +61,7 @@ jackson-core = { module = "com.fasterxml.jackson.core:jackson-core", version.ref
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jacksonCore" }
 javapoet = { module = "com.squareup:javapoet", version.ref = "javapoet" }
 junit = { module = "junit:junit", version.ref = "junit" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 kotlin-compile-testing-ksp = { module = "com.github.tschuchortdev:kotlin-compile-testing-ksp", version.ref = "kotlinCompileTestingKsp" }
 kotlinpoet = { module = "com.squareup:kotlinpoet", version.ref = "kotlinpoet" }
 kotlinpoet-javapoet = { module = "com.squareup:kotlinpoet-javapoet", version.ref = "kotlinpoetJavapoet" }

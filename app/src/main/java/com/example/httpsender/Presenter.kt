@@ -21,12 +21,14 @@ import java.util.concurrent.TimeUnit
  */
 class Presenter(owner: LifecycleOwner) : BaseScope(owner) {
 
+    // 演示响应式调用。
     fun test() {
         Observable.interval(1, 1, TimeUnit.SECONDS)
             .life(this) //这里的this 为Scope接口对象
             .subscribe { Log.e("LJX", "accept aLong=$it") }
     }
 
+    // 演示失败后的请求重试。
     fun testRetry() {
         val coroutineScope: CoroutineScope =
             CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

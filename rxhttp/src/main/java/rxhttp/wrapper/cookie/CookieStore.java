@@ -37,14 +37,17 @@ public class CookieStore implements ICookieJar {
     private DiskLruCache diskCache; //磁盘缓存
     private Map<String, ConcurrentHashMap<String, Cookie>> memoryCache; //内存缓存
 
+    // 配置Cookie的内存和磁盘存储。
     public CookieStore() {
         this(null, Integer.MAX_VALUE, true);
     }
 
+    // 配置Cookie的内存和磁盘存储。
     public CookieStore(@Nullable File directory) {
         this(directory, Integer.MAX_VALUE, true);
     }
 
+    // 配置Cookie的内存和磁盘存储。
     public CookieStore(@Nullable File directory, boolean enabledMemory) {
         this(directory, Integer.MAX_VALUE, enabledMemory);
     }
@@ -57,8 +60,10 @@ public class CookieStore implements ICookieJar {
      * @param enabledMemory 是否开启内存缓存
      */
     public CookieStore(@Nullable File directory, long maxSize, boolean enabledMemory) {
+        // 内存与磁盘存储至少启用一种。
         if (!enabledMemory && directory == null)
             throw new IllegalArgumentException("Memory or disk caching must be enabled");
+        // 按配置启用内存缓存。
         if (enabledMemory) {
             memoryCache = new ConcurrentHashMap<>();
         }
@@ -67,7 +72,9 @@ public class CookieStore implements ICookieJar {
 
     }
 
+    // 按需获取磁盘缓存。
     private DiskLruCache getDiskLruCache() {
+        // 首次访问磁盘目录时创建缓存。
         if (directory != null && diskCache == null) {
             diskCache = OkHttpCompat.newDiskLruCache(directory, appVersion, 1, maxSize);
         }
@@ -97,8 +104,10 @@ public class CookieStore implements ICookieJar {
     public void saveCookie(HttpUrl url, List<Cookie> cookies) {
         final String host = url.host();
         ConcurrentHashMap<String, Cookie> cookieMap;
+        // 已启用内存层时读写内存。
         if (memoryCache != null) { //开启了内存缓存，则将cookie写入内存
             cookieMap = memoryCache.get(host);
+            // 缺少当前主机记录时准备对应数据。
             if (cookieMap == null) {
                 memoryCache.put(host, cookieMap = new ConcurrentHashMap<>());
             }
@@ -110,10 +119,12 @@ public class CookieStore implements ICookieJar {
         }
 
         DiskLruCache diskCache = getDiskLruCache();
+        // 磁盘层可用时同步持久化数据。
         if (diskCache != null) { //开启了磁盘缓存，则将cookie写入磁盘
             DiskLruCache.Editor editor = null;
             try {
                 editor = diskCache.edit(md5(host));
+                // 无法取得磁盘写入权时跳过本次缓存。
                 if (editor == null) {
                     return;
                 }
@@ -136,19 +147,23 @@ public class CookieStore implements ICookieJar {
     @Override
     public List<Cookie> loadCookie(HttpUrl url) {
         final String host = url.host();
+        // 已启用内存层时读写内存。
         if (memoryCache != null) {    //1、开启了内存缓存，则从内存查找cookie
             Map<String, Cookie> cookieMap = memoryCache.get(host);
+            // 仅处理已有的主机记录。
             if (cookieMap != null) {  //2、内存缓存查找成功，直接返回
                 return matchCookies(url, cookieMap);
             }
         }
         ConcurrentHashMap<String, Cookie> cookieMap = new ConcurrentHashMap<>();
         DiskLruCache diskCache = getDiskLruCache();
+        // 磁盘层可用时同步持久化数据。
         if (diskCache != null) { //3、开启了磁盘缓存，则从磁盘查找cookie
             DiskLruCache.Snapshot snapshot = null;
             try {
                 //4、磁盘缓存查找
                 snapshot = diskCache.get(md5(host));
+                // 未找到磁盘快照时按缓存未命中处理。
                 if (snapshot == null) return Collections.emptyList();
                 List<Cookie> cookiesList = readCookie(url, snapshot.getSource(0));
                 for (Cookie cookie : cookiesList) {
@@ -160,11 +175,13 @@ public class CookieStore implements ICookieJar {
                 OkHttpCompat.closeQuietly(snapshot);
             }
         }
+        // 只回填非空的内存记录。
         if (memoryCache != null && !cookieMap.isEmpty()) //5、磁盘缓存查找成功，添加进内存缓存
             memoryCache.put(host, cookieMap);
         return matchCookies(url, cookieMap);
     }
 
+    // 筛选符合请求地址的Cookie。
     private List<Cookie> matchCookies(HttpUrl url, Map<String, Cookie> cookieMap) {
         List<Cookie> matchCookies = new ArrayList<>();
         for (Cookie cookie : cookieMap.values()) {
@@ -177,6 +194,7 @@ public class CookieStore implements ICookieJar {
     }
 
 
+    // 读取登录凭证。
     private String getToken(Cookie cookie) {
         return cookie.name() + "; " + cookie.domain() + "; " + cookie.path() + "; " + cookie.secure();
     }
@@ -189,10 +207,12 @@ public class CookieStore implements ICookieJar {
     @Override
     public void removeCookie(HttpUrl url) {
         String host = url.host();
+        // 已启用内存层时读写内存。
         if (memoryCache != null) {
             memoryCache.remove(host);
         }
         DiskLruCache diskCache = getDiskLruCache();
+        // 磁盘层可用时同步持久化数据。
         if (diskCache != null) {
             try {
                 diskCache.remove(md5(host));
@@ -207,9 +227,11 @@ public class CookieStore implements ICookieJar {
      */
     @Override
     public void removeAllCookie() {
+        // 已启用内存层时读写内存。
         if (memoryCache != null)
             memoryCache.clear();
         DiskLruCache diskCache = getDiskLruCache();
+        // 磁盘层可用时同步持久化数据。
         if (diskCache != null) {
             try {
                 diskCache.evictAll();
@@ -246,8 +268,10 @@ public class CookieStore implements ICookieJar {
         sink.close();
     }
 
+    // 忽略回滚过程中的清理异常。
     private void abortQuietly(@Nullable DiskLruCache.Editor editor) {
         try {
+            // 已取得编辑器时才能回滚。
             if (editor != null) {
                 editor.abort();
             }
@@ -255,6 +279,7 @@ public class CookieStore implements ICookieJar {
         }
     }
 
+    // 将缓存键映射为固定长度的磁盘标识。
     private static String md5(String key) {
         return ByteString.encodeUtf8(key).md5().hex();
     }

@@ -37,6 +37,7 @@ public class MoshiConverter implements JsonConverter {
     private final boolean serializeNulls;
     private final MediaType contentType;
 
+    // 保存Moshi及读写策略。
     private MoshiConverter(Moshi moshi, boolean lenient, boolean failOnUnknown, boolean serializeNulls, MediaType contentType) {
         this.moshi = moshi;
         this.lenient = lenient;
@@ -71,6 +72,7 @@ public class MoshiConverter implements JsonConverter {
      * @return MoshiConverter
      */
     public static MoshiConverter create(Moshi moshi, MediaType contentType) {
+        // 创建转换器前检查适配器工厂。
         if (moshi == null) throw new NullPointerException("moshi == null");
         return new MoshiConverter(moshi, false, false, false, contentType);
     }
@@ -102,27 +104,34 @@ public class MoshiConverter implements JsonConverter {
         return new MoshiConverter(moshi, lenient, failOnUnknown, true, contentType);
     }
 
+    // 按目标类型解析响应正文。
     @NotNull
     @SuppressWarnings("unchecked")
     @Override
     public <T> T convert(@NotNull ResponseBody body, @NotNull Type type, boolean needDecodeResult) throws IOException {
         JsonAdapter<T> adapter = moshi.adapter(type);
+        // 按配置放宽JSON语法检查。
         if (lenient) {
             adapter = adapter.lenient();
         }
+        // 严格模式下拒绝未知字段。
         if (failOnUnknown) {
             adapter = adapter.failOnUnknown();
         }
+        // 显式保留空值字段。
         if (serializeNulls) {
             adapter = adapter.serializeNulls();
         }
         try {
             BufferedSource source;
+            // 解码或读取字符串时先获取完整文本。
             if (needDecodeResult || type == String.class) {
                 String result = body.string();
+                // 按请求约定先解码响应。
                 if (needDecodeResult) {
                     result = RxHttpPlugins.onResultDecoder(result);
                 }
+                // 字符串目标直接使用响应文本。
                 if (type == String.class) {
                     return (T) result;
                 }
@@ -132,14 +141,17 @@ public class MoshiConverter implements JsonConverter {
             }
             // Moshi has no document-level API so the responsibility of BOM skipping falls to whatever
             // is delegating to it. Since it's a UTF-8-only library as well we only honor the UTF-8 BOM.
+            // 去除UTF8字节顺序标记。
             if (source.rangeEquals(0, UTF8_BOM)) {
                 source.skip(UTF8_BOM.size());
             }
             JsonReader reader = JsonReader.of(source);
             T result = adapter.fromJson(reader);
+            // 拒绝首个JSON值之后的多余内容。
             if (reader.peek() != JsonReader.Token.END_DOCUMENT) {
                 throw new JsonDataException("JSON document was not fully consumed.");
             }
+            // 禁止将空结果作为成功响应。
             if (result == null) {
                 throw new IllegalStateException("MoshiConverter Could not deserialize body as " + type);
             }
@@ -149,24 +161,30 @@ public class MoshiConverter implements JsonConverter {
         }
     }
 
+    // 将业务值序列化为请求体。
     @SuppressWarnings({"unchecked", "deprecation"})
     @Override
     public <T> RequestBody convert(T value) throws IOException {
         Class<T> clazz;
+        // 映射逐项写入JSON对象。
         if (value instanceof Map) {
             clazz = (Class<T>) Map.class;
+        // 列表逐项写入JSON数组。
         } else if (value instanceof List) {
             clazz = (Class<T>) List.class;
         } else {
             clazz = (Class<T>) value.getClass();
         }
         JsonAdapter<T> adapter = moshi.adapter(clazz);
+        // 按配置放宽JSON语法检查。
         if (lenient) {
             adapter = adapter.lenient();
         }
+        // 严格模式下拒绝未知字段。
         if (failOnUnknown) {
             adapter = adapter.failOnUnknown();
         }
+        // 显式保留空值字段。
         if (serializeNulls) {
             adapter = adapter.serializeNulls();
         }

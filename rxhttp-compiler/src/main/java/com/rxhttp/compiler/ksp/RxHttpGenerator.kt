@@ -299,6 +299,7 @@ class RxHttpGenerator(
 
         methodMap.forEach { (key, value) ->
             val methodBuilder = FunSpec.builder(key)
+            // 只在GET入口附加地址格式化说明。
             if (key == "get") {
                 methodBuilder.addKdoc(codeBlock, "%d")
             }
@@ -869,6 +870,7 @@ class RxHttpGenerator(
         okClientVisitor?.originatingKSFiles?.let { kSFiles.addAll(it) }
         defaultDomainVisitor?.originatingKSFile?.let { kSFiles.add(it) }
 
+        // 没有关联源文件时尝试补入默认源文件。
         if (kSFiles.isEmpty()) {
             defaultKsFile?.let { kSFiles.add(it) }
         }

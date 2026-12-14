@@ -23,19 +23,23 @@ import rxhttp.wrapper.utils.Converter;
 //@Parser(name = "DoubleType")
 public class DoubleTypeParser<F, S> extends TypeParser<Pair<F, S>> {
 
+    // 保存两种目标类型供解析使用。
     protected DoubleTypeParser() {
         super();
     }
 
+    // 保存两种目标类型供解析使用。
     public DoubleTypeParser(Type fType, Type sType) {
         super(fType, sType);
     }
 
+    // 将HTTP响应解析为目标类型。
     @Override
     public Pair<F, S> onParse(@NotNull okhttp3.Response response) throws IOException {
         Type pairType = ParameterizedTypeImpl.getParameterized(Pair.class, types);
         Response<Pair<F, S>> data = Converter.convertTo(response, Response.class, pairType);
         Pair<F, S> t = data.getData(); //获取data字段
+        // 业务失败或缺少结果时抛出解析异常。
         if (data.getCode() != 0 || t == null) {//code不等于0，说明数据不正确，抛出异常
             throw new ParseException(String.valueOf(data.getCode()), data.getMsg(), response);
         }

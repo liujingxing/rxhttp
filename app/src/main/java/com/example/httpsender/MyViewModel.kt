@@ -24,12 +24,14 @@ import java.util.concurrent.TimeUnit
  */
 class MyViewModel(application: Application) : ScopeViewModel(application) {
 
+    // 启动定时任务并管理其生命周期。
     fun startInterval() {
         Observable.interval(1, 1, TimeUnit.SECONDS)
             .lifeOnMain(this)
             .subscribe { Log.e("LJX", "MyViewModel aLong=$it") }
     }
 
+    // 演示失败后的请求重试。
     fun testRetry() = viewModelScope.launch {
         RxHttp.get("/article/list/0/json")
             .toAwaitResponse<PageList<Article>>()

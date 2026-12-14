@@ -27,6 +27,7 @@ public final class HttpStatusCodeException extends IOException {
     private final ResponseBody body;
     private String result;    //返回结果
 
+    // 保存失败响应的状态和请求信息。
     public HttpStatusCodeException(Response response) {
         super(response.message());
         protocol = response.protocol();
@@ -38,42 +39,52 @@ public final class HttpStatusCodeException extends IOException {
         body = response.body();
     }
 
+    // 生成面向调用方的错误消息。
     @Override
     public String getLocalizedMessage() {
         return String.valueOf(statusCode);
     }
 
+    // 获取HTTP状态码。
     public int getStatusCode() {
         return statusCode;
     }
 
+    // 返回失败请求的HTTP方法。
     public String getRequestMethod() {
         return requestMethod;
     }
 
+    // 返回发生异常的地址。
     public String getRequestUrl() {
         return httpUrl.toString();
     }
 
+    // 获取触发异常的请求地址。
     public HttpUrl getHttpUrl() {
         return httpUrl;
     }
 
+    // 读取异常响应头。
     public Headers getResponseHeaders() {
         return responseHeaders;
     }
 
+    // 读取异常响应正文。
     public ResponseBody getResponseBody() {
         return body;
     }
 
+    // 获取传输完成后的业务结果。
     public String getResult() throws IOException {
+        // 禁止将空结果作为成功响应。
         if (result == null) {
             result = body.string();
         }
         return result;
     }
 
+    // 生成供诊断使用的文本表示。
     @Override
     public String toString() {
         return getClass().getName() + ": " + protocol + " " + statusCode + " " + getMessage();

@@ -18,6 +18,7 @@ class SerializationConverter(
     private val contentType: MediaType?,
 ) : JsonConverter {
 
+    // 按目标类型解析响应正文。
     @Suppress("UNCHECKED_CAST")
     override fun <T : Any> convert(
         body: ResponseBody,
@@ -25,9 +26,11 @@ class SerializationConverter(
         needDecodeResult: Boolean
     ): T {
         var json = body.string()
+        // 按请求约定先解码响应。
         if (needDecodeResult) {
             json = RxHttpPlugins.onResultDecoder(json)
         }
+        // 字符串目标跳过对象反序列化。
         if (type == String::class.java) {
             return json as T
         }
@@ -35,7 +38,9 @@ class SerializationConverter(
         return format.decodeFromString(serializer, json) as T
     }
 
+    // 将业务值序列化为请求体。
     override fun <T : Any> convert(value: T): RequestBody {
+        // 区分集合、映射与普通对象的序列化方式。
         val json = when (value) {
             is Collection<*> -> {
                 JSONStringer().setSerializeCallback {
@@ -58,6 +63,7 @@ class SerializationConverter(
     }
 }
 
+// 将序列化格式适配为HTTP转换器。
 @JvmOverloads
 @JvmName("create")
 fun StringFormat.asConverter(contentType: MediaType? = JsonConverter.MEDIA_TYPE) =
