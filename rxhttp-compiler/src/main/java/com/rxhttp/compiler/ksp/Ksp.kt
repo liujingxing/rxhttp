@@ -5,8 +5,6 @@ import com.google.devtools.ksp.getAnnotationsByType
 import com.google.devtools.ksp.getClassDeclarationByName
 import com.google.devtools.ksp.getConstructors
 import com.google.devtools.ksp.isPublic
-import com.google.devtools.ksp.processing.CodeGenerator
-import com.google.devtools.ksp.processing.Dependencies
 import com.google.devtools.ksp.processing.KSPLogger
 import com.google.devtools.ksp.processing.Resolver
 import com.google.devtools.ksp.symbol.ClassKind
@@ -22,7 +20,6 @@ import com.google.devtools.ksp.symbol.Origin
 import com.rxhttp.compiler.K_ARRAY_TYPE
 import com.rxhttp.compiler.K_TYPE
 import com.rxhttp.compiler.isKps2
-import com.squareup.javapoet.JavaFile
 import com.squareup.kotlinpoet.ANY
 import com.squareup.kotlinpoet.AnnotationSpec
 import com.squareup.kotlinpoet.BOOLEAN
@@ -75,21 +72,7 @@ internal fun KSTypeReference.getQualifiedName() =
 internal fun KSFunctionDeclaration.getFunName() = simpleName.asString()
 
 
-// 将符号参数转换为KotlinPoet形参。
-/*
-
-| 参数类型             | kapt (JTypeName -> KTypeName)                        | ksp (KTypeName)
-| :---:               |  :---:                                               |   :---:
-|  `int... a`         |  int[] -> kotlin.IntArray                            |   kotlin.IntArray & vararg
-|  `String... a`      |  java.lang.String[] -> kotlin.Array<kotlin.String>   |   kotlin.Array<kotlin.String> & vararg
-|  `int[]  a`         |  int[] -> kotlin.IntArray                            |   kotlin.IntArray
-|  `String[] a`       |  java.lang.String[] -> kotlin.Array<kotlin.String>   |   kotlin.Array<kotlin.String>
-|  `vararg a: Int`    |  int[] -> kotlin.IntArray                            |   kotlin.Int & vararg
-|  `vararg a: String` |  java.lang.String[] -> kotlin.Array<kotlin.String>   |   kotlin.String & vararg
-|  `a: IntArray`      |  int[] -> kotlin.IntArray                            |   kotlin.IntArray
-|  `a: Array<String>` |  java.lang.String[] -> kotlin.Array<kotlin.String>   |   kotlin.Array<kotlin.String>
-
- */
+// 将 KSP 参数转换为 KotlinPoet 声明，保留可空性和可变参数语义。
 @KspExperimental
 internal fun KSValueParameter.toKParameterSpec(
     typeParamResolver: TypeParameterResolver = TypeParameterResolver.EMPTY
@@ -304,15 +287,6 @@ internal fun String.firstLetterUpperCase(): String {
         charArray[0] = firstChar.minus(32)
     }
     return String(charArray)
-}
-
-// 将生成文件与来源声明关联后写入编译输出。
-internal fun JavaFile.writeTo(
-    codeGenerator: CodeGenerator,
-    dependencies: Dependencies = Dependencies(false)
-) {
-    val fos = codeGenerator.createNewFile(dependencies, packageName, typeSpec.name, "java")
-    fos.bufferedWriter(Charsets.UTF_8).use(this::writeTo)
 }
 
 // 解析声明在JVM上的实际名称。

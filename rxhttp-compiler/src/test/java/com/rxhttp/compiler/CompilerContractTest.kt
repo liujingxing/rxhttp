@@ -1,5 +1,6 @@
 package com.rxhttp.compiler
 
+import com.google.devtools.ksp.processing.SymbolProcessorProvider
 import com.rxhttp.compiler.common.*
 import com.rxhttp.compiler.ksp.convert
 import com.squareup.kotlinpoet.LIST
@@ -14,6 +15,7 @@ import org.junit.Test
 import rxhttp.wrapper.annotation.*
 import java.lang.annotation.Retention
 import java.lang.annotation.RetentionPolicy
+import java.util.ServiceLoader
 
 /**
  * - Author: liujingxing
@@ -22,16 +24,14 @@ import java.lang.annotation.RetentionPolicy
  * - AI Model: `GPT-6.3 Astra`
  */
 class CompilerContractTest {
-    // 注解清单与处理器注册必须同步，避免新增入口被静默忽略。
+    // 验证 KSP 可发现编译器，且注解保留在编译产物中。
     @Test
     fun annotationRegistration() {
         val annotations = setOf(Converter::class.java, DefaultDomain::class.java,
             Domain::class.java, OkClient::class.java, Param::class.java, Parser::class.java)
-        val processor = JavacProcessor()
-        assertEquals(annotations.map { it.name }.toSet(), processor.supportedAnnotationTypes)
+        val providers = ServiceLoader.load(SymbolProcessorProvider::class.java, KspProvider::class.java.classLoader)
+        assertTrue(providers.any { it is KspProvider })
         annotations.forEach { assertEquals(RetentionPolicy.CLASS, it.getAnnotation(Retention::class.java)?.value) }
-        assertTrue(processor.supportedOptions.containsAll(
-            setOf(rxhttp_package, rxhttp_android_platform, rxhttp_debug, rxhttp_incremental)))
         assertEquals("rxhttp.wrapper.param", defaultPackageName)
     }
 
