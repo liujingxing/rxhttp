@@ -1,4 +1,4 @@
-package com.rxhttp.compiler.kapt
+package com.rxhttp.compiler.javac
 
 import com.rxhttp.compiler.rxHttpPackage
 import com.squareup.javapoet.ClassName

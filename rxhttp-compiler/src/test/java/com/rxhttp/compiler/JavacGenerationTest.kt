@@ -18,7 +18,7 @@ import javax.tools.ToolProvider
  * - AI Tool: OpenAI Codex
  * - AI Model: `GPT-6.3 Astra`
  */
-class KaptGenerationTest {
+class JavacGenerationTest {
     @get:Rule val folder = TemporaryFolder()
 
     // 将六类注解交给实际的 Java 注解处理器，不依赖示例的 KSP 输出。
@@ -57,7 +57,7 @@ class KaptGenerationTest {
                 "-d", root.path, "-s", root.path, "-Arxhttp_package=fixture.generated",
                 "-Arxhttp_android_platform=false")
             val task = compiler.getTask(log, manager, null, options, null, manager.getJavaFileObjects(source))
-            task.setProcessors(listOf(KaptProcessor()))
+            task.setProcessors(listOf(JavacProcessor()))
             val success = task.call()
             assertTrue(log.toString(), success)
         }

@@ -27,7 +27,7 @@ class CompilerContractTest {
     fun annotationRegistration() {
         val annotations = setOf(Converter::class.java, DefaultDomain::class.java,
             Domain::class.java, OkClient::class.java, Param::class.java, Parser::class.java)
-        val processor = KaptProcessor()
+        val processor = JavacProcessor()
         assertEquals(annotations.map { it.name }.toSet(), processor.supportedAnnotationTypes)
         annotations.forEach { assertEquals(RetentionPolicy.CLASS, it.getAnnotation(Retention::class.java)?.value) }
         assertTrue(processor.supportedOptions.containsAll(

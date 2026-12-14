@@ -1,15 +1,15 @@
 package com.rxhttp.compiler
 
-import com.rxhttp.compiler.kapt.BaseRxHttpGenerator
-import com.rxhttp.compiler.kapt.ClassHelper
-import com.rxhttp.compiler.kapt.ConverterVisitor
-import com.rxhttp.compiler.kapt.DefaultDomainVisitor
-import com.rxhttp.compiler.kapt.DomainVisitor
-import com.rxhttp.compiler.kapt.OkClientVisitor
-import com.rxhttp.compiler.kapt.ParamsVisitor
-import com.rxhttp.compiler.kapt.ParserVisitor
-import com.rxhttp.compiler.kapt.RxHttpGenerator
-import com.rxhttp.compiler.kapt.RxHttpWrapper
+import com.rxhttp.compiler.javac.BaseRxHttpGenerator
+import com.rxhttp.compiler.javac.ClassHelper
+import com.rxhttp.compiler.javac.ConverterVisitor
+import com.rxhttp.compiler.javac.DefaultDomainVisitor
+import com.rxhttp.compiler.javac.DomainVisitor
+import com.rxhttp.compiler.javac.OkClientVisitor
+import com.rxhttp.compiler.javac.ParamsVisitor
+import com.rxhttp.compiler.javac.ParserVisitor
+import com.rxhttp.compiler.javac.RxHttpGenerator
+import com.rxhttp.compiler.javac.RxHttpWrapper
 import rxhttp.wrapper.annotation.Converter
 import rxhttp.wrapper.annotation.DefaultDomain
 import rxhttp.wrapper.annotation.Domain
@@ -34,7 +34,7 @@ import javax.tools.Diagnostic
  * Date: 2019/3/21
  * Time: 20:36
  */
-open class KaptProcessor : AbstractProcessor() {
+open class JavacProcessor : AbstractProcessor() {
 
     private lateinit var types: Types
     private lateinit var logger: Messager

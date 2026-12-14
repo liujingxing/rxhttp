@@ -1,4 +1,4 @@
-package com.rxhttp.compiler.kapt
+package com.rxhttp.compiler.javac
 
 import com.rxhttp.compiler.J_ARRAY_TYPE
 import com.rxhttp.compiler.J_TYPE

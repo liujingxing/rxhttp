@@ -1,1 +1,1 @@
-com.rxhttp.compiler.KaptProcessor,dynamic
+com.rxhttp.compiler.JavacProcessor,dynamic
