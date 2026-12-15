@@ -6,8 +6,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import rxhttp.internal.jsonFields
-import rxhttp.internal.jsonString
-import rxhttp.wrapper.entity.KeyValuePair
 
 /**
  * - Author: liujingxing
@@ -42,15 +40,7 @@ open class JsonArrayParam(url: String, method: HttpMethod) : AbstractBodyParam<J
     fun addJsonElement(key: String, json: String): JsonArrayParam = add(key, Json.parseToJsonElement(json))
     // 未添加字段时发送空正文，否则保存快照供 Ktor 编码。
     override fun getRequestBody(): Any = if (bodyParam.isEmpty()) emptyBody() else jsonFields(bodyParam)
-    // 排除动态字段后生成请求缓存键。
-    override fun cacheKeyFactory(url: Url): (Set<String>) -> String {
-        val snapshot = bodyParam.toList()
-        return queryCacheKey(url) { excluded ->
-            val filtered = snapshot.map { value ->
-                // 只过滤数组内的对象字段，保留其他元素。
-                if (value is Map<*, *>) value.filterKeys { it !in excluded } else value
-            }
-            listOf(KeyValuePair("json", jsonString(filtered)))
-        }
-    }
+    // 选择客户端后再过滤 JSON 字段，保留构建时的正文快照。
+    override fun cacheKeyFactory(url: Url): (Set<String>) -> String =
+        JsonCacheKey(queryCacheKey(url), bodyParam)
 }

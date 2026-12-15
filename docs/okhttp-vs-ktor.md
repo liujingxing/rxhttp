@@ -249,5 +249,5 @@ val text = RxHttp.get(url)
 
 - **保留 RxHttp 格式**。`install(RxHttpLogging)` 在 Ktor 序列化后读取请求，在 RxHttp 消费响应时记录耗时和正文预览。缓存命中也有日志。默认遮盖 Authorization、Proxy-Authorization、Cookie 和 Set-Cookie，URL 和正文仍可能包含敏感信息。正文预览上限为 64 KiB，流式上传不会为了打印而重放。可通过 `logger` 指定 Ktor `Logger`，默认输出保留 Android 分段能力。
 - **普通 Ktor 日志**。使用 `install(Logging) { level = LogLevel.HEADERS }`，按需配置 `sanitizeHeader`。它也覆盖直接通过该客户端发起的 Ktor 请求。两种日志选一种即可。
-- **业务缓存**。原有五种 `CacheMode` 保留。`BodyParam` 默认键包含请求方法、URL、媒体类型和正文摘要。对象摘要按平台默认 JSON 规则计算，使用自定义编码、用户隔离或多客户端时请显式 `setCacheKey(...)`。流式正文启用缓存时必须提供键，纯网络模式不会为计算缓存键读取上传流。旧版磁盘缓存需重建。
+- **业务缓存**。原有五种 `CacheMode` 保留。内置自动键区分 HTTP 方法和正文类型，`BodyParam` 还包含媒体类型和正文摘要。只有 2xx 响应会写入缓存。对象摘要按平台默认 JSON 规则计算，使用自定义编码、用户隔离或多客户端时请显式 `setCacheKey(...)`。Multipart 和流式正文启用缓存时必须提供键，纯网络模式不会为计算缓存键读取上传流。旧版磁盘缓存需重建。
 - **Cookie**。由 Ktor `HttpCookies` 收发，持久化按需使用 RxHttp `CookieStore`。旧版 Cookie 可在 Android/JVM 通过 `LegacyCookieImporter` 按来源导入，见[初始化示例](../app/src/main/java/com/example/httpsender/RxHttpManager.kt)。

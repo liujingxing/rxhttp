@@ -4,10 +4,10 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.Url
 import io.ktor.http.content.ByteArrayContent
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import rxhttp.internal.jsonFields
-import rxhttp.internal.jsonString
-import rxhttp.wrapper.entity.KeyValuePair
 
 /**
  * - Author: liujingxing
@@ -28,14 +28,38 @@ open class JsonParam(url: String, method: HttpMethod) : AbstractBodyParam<JsonPa
     fun addJsonElement(key: String, json: String): JsonParam = add(key, Json.parseToJsonElement(json))
     // 未添加字段时发送空正文，否则保存快照供 Ktor 编码。
     override fun getRequestBody(): Any = if (bodyParam.isEmpty()) emptyBody() else jsonFields(bodyParam)
-    // 排除动态字段后生成请求缓存键。
-    override fun cacheKeyFactory(url: Url): (Set<String>) -> String {
-        val snapshot = bodyParam.toMap()
-        return queryCacheKey(url) { excluded ->
-            listOf(KeyValuePair("json", jsonString(snapshot.filterKeys { it !in excluded })))
+    // 选择客户端后再过滤 JSON 字段，保留构建时的正文快照。
+    override fun cacheKeyFactory(url: Url): (Set<String>) -> String =
+        JsonCacheKey(queryCacheKey(url), bodyParam)
+}
+
+// 直接读取 Param.cacheKey 时按当前字段计算，构建请求后只保留当次快照。
+internal class JsonCacheKey(
+    private val urlKey: (Set<String>) -> String,
+    private val fields: Any,
+) : (Set<String>) -> String {
+    // 尚未构建请求时也使用相同的编码和过滤规则。
+    override fun invoke(excluded: Set<String>): String = bind(jsonFields(fields))(excluded)
+
+    // 普通请求复用正文树，空正文或自定义编码的请求从字段生成独立快照。
+    fun bind(body: Any): (Set<String>) -> String {
+        val snapshot = body as? JsonElement ?: jsonFields(fields)
+        val key = urlKey
+        return { excluded ->
+            // 排除对象顶层字段或数组各对象元素的顶层字段，保留嵌套数据。
+            val filtered = when {
+                excluded.isEmpty() -> snapshot
+                snapshot is JsonObject -> snapshot.excluding(excluded)
+                snapshot is JsonArray -> JsonArray(snapshot.map { (it as? JsonObject)?.excluding(excluded) ?: it })
+                else -> snapshot
+            }
+            "json ${key(excluded)}\n$filtered"
         }
     }
 }
+
+// 过滤时创建新对象，不修改发送给 Ktor 的正文。
+private fun JsonObject.excluding(keys: Set<String>) = JsonObject(filterKeys { it !in keys })
 
 // 为无内容的请求提供空正文。
 @kotlin.jvm.JvmSynthetic

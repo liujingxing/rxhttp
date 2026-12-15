@@ -14,7 +14,7 @@ import kotlin.reflect.KType
  */
 
 // 异构字段不能用 Any 的序列化器，先组装为有明确类型的 JSON 树。
-internal fun jsonFields(value: Any): Any = value.asJson()
+internal fun jsonFields(value: Any): JsonElement = value.asJson()
 
 // 以 JSON 树的文本形式区分字段类型和嵌套层次。
 internal fun jsonString(value: Any, type: KType? = null): String =
@@ -24,7 +24,8 @@ internal fun jsonString(value: Any, type: KType? = null): String =
 // 按值类型递归构造对应的 JSON 节点。
 private fun Any?.asJson(): JsonElement = when (this) {
     null -> JsonNull
-    is JsonElement -> this
+    // JsonObject 和 JsonArray 可能包装可变集合，交给下方 Map 和 Iterable 分支递归复制。
+    is JsonPrimitive -> this
     is String -> JsonPrimitive(this)
     is Char -> JsonPrimitive(toString())
     is Boolean -> JsonPrimitive(this)

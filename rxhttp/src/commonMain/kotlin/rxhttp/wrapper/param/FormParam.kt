@@ -10,6 +10,7 @@ import io.ktor.http.content.PartData
 import io.ktor.http.content.TextContent
 import io.ktor.http.decodeURLQueryComponent
 import io.ktor.http.encodeURLParameter
+import rxhttp.wrapper.cache.CacheMode
 import rxhttp.wrapper.entity.KeyValuePair
 
 /**
@@ -91,7 +92,15 @@ open class FormParam(url: String, method: HttpMethod) : AbstractBodyParam<FormPa
 
     // 排除动态字段后生成请求缓存键。
     override fun cacheKeyFactory(url: Url): (Set<String>) -> String {
+        // 分片可能是不可重复读取的流，不能仅凭普通字段生成上传缓存键。
+        if (isMultipart()) {
+            val message = "Set an explicit cache key for multipart bodies with setCacheKey()"
+            // 显式启用缓存时立即拒绝，继承策略时等客户端决定是否调用工厂。
+            check(cacheMode == CacheMode.ONLY_NETWORK) { message }
+            return { error(message) }
+        }
         val snapshot = bodyParam.toList()
-        return queryCacheKey(url) { excluded -> snapshot.filterNot { it.key in excluded } }
+        val key = queryCacheKey(url) { excluded -> snapshot.filterNot { it.key in excluded } }
+        return { excluded -> "form ${key(excluded)}" }
     }
 }

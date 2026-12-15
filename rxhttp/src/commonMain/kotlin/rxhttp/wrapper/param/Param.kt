@@ -203,13 +203,24 @@ abstract class Param<P : Param<P>>(url: String, val method: HttpMethod) : IParam
     protected fun queryCacheKey(
         url: Url,
         extra: ((Set<String>) -> List<KeyValuePair>)? = null,
-    ): (Set<String>) -> String = { excluded ->
-        // 不需要过滤或追加字段时直接复用原始地址。
-        if (excluded.isEmpty() && extra == null) url.toString() else {
-            val builder = URLBuilder(url)
-            excluded.forEach { builder.parameters.remove(it) }
-            appendQuery(builder, extra?.invoke(excluded).orEmpty()).toString()
+    ): (Set<String>) -> String {
+        val methodName = method.value
+        return { excluded ->
+            // 不需要过滤或追加字段时直接复用原始地址。
+            val address = if (excluded.isEmpty() && extra == null) url.toString() else {
+                val builder = URLBuilder(url)
+                excluded.forEach { builder.parameters.remove(it) }
+                appendQuery(builder, extra?.invoke(excluded).orEmpty()).toString()
+            }
+            "$methodName $address"
         }
+    }
+
+    // 在构建时绑定动态 JSON 正文，其他参数沿用自定义的键生成逻辑。
+    private fun requestCacheKey(url: Url, body: Any): (Set<String>) -> String {
+        val factory = cacheKeyFactory(url)
+        // 仅内置 JSON 工厂需要复用已序列化的字段树。
+        return if (factory is JsonCacheKey) factory.bind(body) else factory
     }
 
     // 未指定客户端时返回包含全部字段的默认键。
@@ -238,7 +249,7 @@ abstract class Param<P : Param<P>>(url: String, val method: HttpMethod) : IParam
             requestOptions = RequestOptions(
                 cacheStrategy = CacheStrategy(cacheStrategy),
                 // 指定业务键时不读取正文，也不生成默认键。
-                cacheKeyFactory = if (cacheStrategy.needsKey) cacheKeyFactory(resolved) else null,
+                cacheKeyFactory = if (cacheStrategy.needsKey) requestCacheKey(resolved, body) else null,
                 timeouts = timeouts,
                 progressOffset = rangeProgressOffset,
                 uploadProgress = uploadProgress,

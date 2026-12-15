@@ -10,6 +10,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentLength
+import io.ktor.http.isSuccess
 import io.ktor.util.date.getTimeMillis
 import io.ktor.util.sha1
 import io.ktor.utils.io.ByteReadChannel
@@ -115,6 +116,8 @@ class CacheStore internal constructor(
             }
             throw failure
         }
+        // 非成功响应交给调用方处理，既不写入错误条目也不覆盖成功副本。
+        if (!response.status.isSuccess()) return response
         // 分段数据不能替换完整缓存。
         if (request.headers[HttpHeaders.Range] == null && response.status == HttpStatusCode.PartialContent) return response
         return write(path, response)
@@ -313,9 +316,11 @@ private class CachingChannel(
 
     // 源正文已完整复制到磁盘才发布缓存，后续解析无需重复读流。
     suspend fun commitIfComplete() {
+        // 只处理正常读到末尾且仍允许写入的响应。
         if (!cacheWritable || canceled || !upstream.isClosedForRead || closedCause != null) return
         withContext(Dispatchers.IO) {
             writeMutex.withLock {
+                // 加锁后复查写入状态，已知长度时还要核对实际字节数。
                 if (cacheWritable && !canceled && (expectedLength == null || expectedLength == written)) {
                     cacheWritable = false
                     commit()

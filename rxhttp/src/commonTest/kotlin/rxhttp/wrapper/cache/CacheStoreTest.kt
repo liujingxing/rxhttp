@@ -3,6 +3,7 @@ package rxhttp.wrapper.cache
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.logging.Logger
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
@@ -10,6 +11,9 @@ import io.ktor.client.request.url
 import io.ktor.client.statement.HttpStatement
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.ByteArrayContent
+import io.ktor.serialization.kotlinx.json.json
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.writeFully
@@ -24,12 +28,15 @@ import kotlinx.io.IOException
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemTemporaryDirectory
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import rxhttp.wrapper.exception.CacheReadFailedException
 import rxhttp.wrapper.http.RequestOptions
 import rxhttp.wrapper.http.RxHttpLogging
 import rxhttp.wrapper.http.requestOptions
 import rxhttp.wrapper.http.toHttpStatement
 import rxhttp.wrapper.param.Param
+import rxhttp.wrapper.utils.BuildUtil
 
 /**
  * - Author: liujingxing
@@ -114,6 +121,109 @@ class CacheStoreTest {
         }
     }
 
+    // 同一地址和字段不能让删除请求或其他正文类型复用创建请求的结果。
+    @Test
+    fun automaticKeysSeparateMethodsAndBodyTypes() = runTest {
+        withStore { cache, _ ->
+            val url = "https://example.test/items"
+            var calls = 0
+            HttpClient(MockEngine { respond("${it.method.value} ${++calls}") }) {
+                install(ContentNegotiation) { json() }
+                install(RxHttpCache) {
+                    store = cache
+                    cacheMode = CacheMode.READ_CACHE_FAILED_REQUEST_NETWORK
+                }
+            }.use { client ->
+                // 通过网络计数区分真正的发送与缓存命中。
+                suspend fun read(param: Param<*>) = param.buildRequest().toHttpStatement(client).body<String>()
+
+                assertEquals("POST 1", read(Param.postJson(url).add("id", 1)))
+                assertEquals("DELETE 2", read(Param.deleteJson(url).add("id", 1)))
+                assertEquals("POST 1", read(Param.postJson(url).add("id", 1)))
+                assertEquals("POST 3", read(Param.postForm(url).add("json", """{"id":1}""")))
+                assertNotEquals(Param.get(url).cacheKey, Param.head(url).cacheKey)
+                assertNotEquals(Param.postForm(url).cacheKey, Param.putForm(url).cacheKey)
+                assertNotEquals(Param.postJsonArray(url).cacheKey, Param.patchJsonArray(url).cacheKey)
+            }
+        }
+    }
+
+    // 刷新失败时原样返回错误，不能替换已有成功结果或创建错误条目。
+    @Test
+    fun httpErrorsDoNotPopulateOrReplaceCache() = runTest {
+        withStore { cache, _ ->
+            val url = "https://example.test/items"
+            var status = HttpStatusCode.OK
+            HttpClient(MockEngine { respond(status.description, status) }) {
+                install(RxHttpCache) { store = cache }
+            }.use { client ->
+                // 每次创建新请求，验证磁盘上的状态。
+                fun request(path: String, mode: CacheMode) =
+                    Param.get(path).setCacheMode(mode).buildRequest().toHttpStatement(client)
+
+                val refresh = CacheMode.NETWORK_SUCCESS_WRITE_CACHE
+                assertEquals("OK", request(url, refresh).body<String>())
+                status = HttpStatusCode.InternalServerError
+                request(url, refresh).execute {
+                    assertEquals(status, it.status)
+                    assertEquals(status.description, it.bodyAsText())
+                }
+                assertEquals("OK", request(url, CacheMode.ONLY_CACHE).body<String>())
+                status = HttpStatusCode.NotFound
+                assertEquals(status.description, request("$url/1", refresh).body<String>())
+                assertFailsWith<CacheReadFailedException> { request("$url/1", CacheMode.ONLY_CACHE).body<String>() }
+            }
+        }
+    }
+
+    // 分片不参与自动摘要，显式和继承的缓存策略都必须要求业务键。
+    @Test
+    fun multipartRequiresExplicitKeyOnlyWhenCaching() = runTest {
+        withStore { cache, _ ->
+            var calls = 0
+            HttpClient(MockEngine { respond("r${++calls}") }) {
+                install(RxHttpCache) {
+                    store = cache
+                    cacheMode = CacheMode.READ_CACHE_FAILED_REQUEST_NETWORK
+                }
+            }.use { client ->
+                // 同名文件内容不同，调用方用不同的键隔离上传结果。
+                fun upload(value: String) = Param.postForm("https://example.test/upload")
+                    .addPart(BuildUtil.part("file", "item", ByteArrayContent(value.encodeToByteArray())))
+
+                assertFailsWith<IllegalStateException> { upload("a").buildRequest().toHttpStatement(client) }
+                assertFailsWith<IllegalStateException> { upload("a").setCacheMode(CacheMode.ONLY_CACHE).buildRequest() }
+                assertEquals("r1", upload("a").setCacheMode(CacheMode.ONLY_NETWORK).buildRequest()
+                    .toHttpStatement(client).body<String>())
+                assertEquals("r2", upload("a").setCacheKey("a").buildRequest().toHttpStatement(client).body<String>())
+                assertEquals("r3", upload("b").setCacheKey("b").buildRequest().toHttpStatement(client).body<String>())
+                assertEquals("r2", upload("a").setCacheKey("a").buildRequest().toHttpStatement(client).body<String>())
+            }
+        }
+    }
+
+    // 延迟应用客户端排除规则时，嵌套集合必须和已构建的正文保持一致。
+    @Test
+    fun jsonKeysRetainNestedBodySnapshot() {
+        val url = "https://example.test/items"
+        for (param in listOf(Param.postJson(url), Param.postJsonArray(url))) {
+            val ids = mutableListOf(1)
+            val values = mutableListOf(JsonPrimitive(1))
+            param.add("data", mapOf("ids" to ids, "values" to JsonArray(values))).add("time", 1)
+            val request = param.buildRequest()
+            val key = checkNotNull(request.requestOptions.cacheKeyFactory)
+            val original = param.cacheKey
+            val filtered = key(setOf("time"))
+            val body = request.body.toString()
+            ids.add(2)
+            values.add(JsonPrimitive(2))
+            assertEquals(body, request.body.toString())
+            assertEquals(original, key(emptySet()))
+            assertEquals(filtered, key(setOf("time")))
+            assertNotEquals(param.cacheKey, key(emptySet()))
+        }
+    }
+
     // 表单和动态 JSON 都使用所选客户端的字段排除规则。
     @Test
     fun exclusionAppliesToFormsAndDynamicJson() {
@@ -134,7 +244,7 @@ class CacheStoreTest {
         val request = param.buildRequest()
         param.setQuery("q", "changed")
         val key = checkNotNull(request.requestOptions.cacheKeyFactory)
-        assertEquals("https://example.test/?q=a%26b&q=x", key(setOf("time")))
+        assertEquals("GET https://example.test/?q=a%26b&q=x", key(setOf("time")))
         assertEquals(null, param.setCacheKey("manual").buildRequest().requestOptions.cacheKeyFactory)
         assertEquals(null, param.setCacheKey(null).setCacheMode(CacheMode.ONLY_NETWORK)
             .buildRequest().requestOptions.cacheKeyFactory)
@@ -181,6 +291,7 @@ class CacheStoreTest {
                             override fun log(message: String) { events += message }
                         }
                     }
+                    // 后安装缓存时也应记录命中。
                     if (!cacheFirst) install(RxHttpCache) { store = cache }
                 }.use { client ->
                     val address = "https://example.test/cache"

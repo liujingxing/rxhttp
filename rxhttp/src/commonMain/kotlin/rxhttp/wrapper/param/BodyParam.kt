@@ -42,7 +42,6 @@ class BodyParam(url: String, method: HttpMethod) : AbstractBodyParam<BodyParam>(
         val urlKey = super.cacheKeyFactory(url)
         val value = getRequestBody()
         val mediaType = getHeader(HttpHeaders.ContentType) ?: (value as? OutgoingContent)?.contentType ?: ""
-        val methodName = method.value
         val bodyType = type.kotlinType
         // 已显式启用缓存的流式请求在构建时即提示缺少键。
         val streaming = value is ByteReadChannel || value is Source ||
@@ -59,7 +58,7 @@ class BodyParam(url: String, method: HttpMethod) : AbstractBodyParam<BodyParam>(
                 is String -> value.encodeToByteArray()
                 else -> jsonString(value, bodyType).encodeToByteArray()
             }
-            "$methodName ${urlKey(excluded)}\n$mediaType\n${sha1(bytes).toHexString()}"
+            "${urlKey(excluded)}\n$mediaType\n${sha1(bytes).toHexString()}"
         }
     }
 
